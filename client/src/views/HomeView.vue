@@ -6,7 +6,7 @@ import { useAuthStore } from '../stores/auth'
 const auth = useAuthStore()
 const services = ref([])
 
-// Получение списка всех услуг
+// 1. Получение списка всех услуг
 const getServices = async () => {
   try {
     const response = await axios.get('http://localhost:3000/api/services')
@@ -16,7 +16,7 @@ const getServices = async () => {
   }
 }
 
-// Функция удаления услуги
+// 2. Функция удаления услуги
 const deleteService = async (serviceId) => {
   if (!confirm('Вы точно хотите удалить эту услугу?')) return
 
@@ -27,12 +27,42 @@ const deleteService = async (serviceId) => {
       },
     })
 
-    // Обновляем список локально, чтобы не запрашивать всё заново
     services.value = services.value.filter((s) => s.id !== serviceId)
     alert('Услуга удалена')
   } catch (error) {
     console.error('Ошибка при удалении:', error)
     alert('Не удалось удалить: ' + (error.response?.data?.error || 'Ошибка сервера'))
+  }
+}
+
+// 3. Функция редактирования цены (то, чего не хватало в скрипте)
+const editPrice = async (service) => {
+  const newPrice = prompt(`Изменить цену для "${service.title}":`, service.price)
+  
+  if (newPrice === null) return // Если нажали "Отмена"
+
+  const priceValue = Number(newPrice)
+  if (isNaN(priceValue) || priceValue <= 0) {
+    alert("Пожалуйста, введите корректное число больше нуля")
+    return
+  }
+
+  try {
+    await axios.patch(`http://localhost:3000/api/services/${service.id}`, 
+      { price: priceValue },
+      { 
+        headers: { 
+          Authorization: `Bearer ${auth.token}` 
+        } 
+      }
+    )
+
+    // Обновляем цену в интерфейсе без перезагрузки
+    service.price = priceValue
+    alert("Цена успешно обновлена")
+  } catch (error) {
+    console.error(error)
+    alert("Ошибка при обновлении цены: " + (error.response?.data?.error || "сервер недоступен"))
   }
 }
 
@@ -50,17 +80,18 @@ onMounted(getServices)
           <p>
             Цена: <strong>{{ item.price }} руб.</strong>
           </p>
-          <p>Продавец: {{ item.User?.username || 'Неизвестен' }}</p>
+          <p class="seller">Продавец: {{ item.User?.username || 'Неизвестен' }}</p>
         </div>
 
-        <!-- Кнопка только для владельца -->
-        <button
-          v-if="auth.userId == item.userId"
-          @click="deleteService(item.id)"
-          class="delete-btn"
-        >
-          Удалить
-        </button>
+        <!-- Контейнер для кнопок управления (видны только владельцу) -->
+        <div class="actions" v-if="auth.userId == item.userId">
+          <button @click="editPrice(item)" class="edit-btn">
+            Изменить цену
+          </button>
+          <button @click="deleteService(item.id)" class="delete-btn">
+            Удалить
+          </button>
+        </div>
       </div>
     </div>
   </div>
@@ -68,39 +99,85 @@ onMounted(getServices)
 
 <style scoped>
 .home {
-  max-width: 800px;
+  max-width: 900px;
   margin: 0 auto;
+  padding: 20px;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
 }
 
 .card {
   border: 1px solid #ddd;
-  padding: 15px;
-  margin: 10px 0;
-  border-radius: 8px;
+  padding: 20px;
+  border-radius: 10px;
   display: flex;
   justify-content: space-between;
   align-items: center;
   background: white;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
+  box-shadow: 0 4px 6px rgba(0, 0, 0, 0.05);
+  transition: transform 0.2s;
+}
+
+.card:hover {
+  transform: translateY(-2px);
 }
 
 .card-content h3 {
-  margin: 0 0 5px 0;
+  margin: 0 0 8px 0;
   color: #2c3e50;
+  font-size: 1.2rem;
+}
+
+.seller {
+  font-size: 0.9rem;
+  color: #7f8c8d;
+  margin: 5px 0 0 0;
+}
+
+.actions {
+  display: flex;
+  gap: 10px;
+}
+
+/* Стили кнопок */
+.delete-btn, .edit-btn {
+  border: none;
+  padding: 10px 16px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-weight: bold;
+  font-size: 14px;
+  transition: opacity 0.2s;
 }
 
 .delete-btn {
   background-color: #ff4d4d;
   color: white;
-  border: none;
-  padding: 8px 16px;
-  border-radius: 5px;
-  cursor: pointer;
-  font-weight: bold;
-  transition: background 0.2s;
 }
 
-.delete-btn:hover {
-  background-color: #cc0000;
+.edit-btn {
+  background-color: #3498db;
+  color: white;
+}
+
+.delete-btn:hover, .edit-btn:hover {
+  opacity: 0.8;
+}
+
+/* Адаптивность для мобилок */
+@media (max-width: 600px) {
+  .card {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 15px;
+  }
+  .actions {
+    width: 100%;
+    justify-content: space-between;
+  }
 }
 </style>

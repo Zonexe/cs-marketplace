@@ -157,21 +157,33 @@ app.delete('/api/services/:id', authenticateToken, async (req, res) => {
 });
 
 // 8. Редактирование
-app.patch('/api/services/:id', async (req, res) => {
+app.patch('/api/services/:id', authenticateToken, async (req, res) => {
     try {
         const { title, price } = req.body;
+        
+        // 1. Ищем услугу
         const service = await Service.findByPk(req.params.id);
 
-        if (service) {
-            if (title) service.title = title;
-            if (price) service.price = price;
-            await service.save();
-            res.json(service);
-        } else {
-            res.status(404).json({ error: "Не найдено" });
+        // 2. Проверяем, существует ли она вообще (предотвращаем падение сервера)
+        if (!service) {
+            return res.status(404).json({ error: "Услуга не найдена" });
         }
+
+        // 3. Проверяем владельца (Если владелец НЕ я — выкидываем ошибку)
+        if (service.userId !== req.user.userId) {
+            return res.status(403).json({ error: "Вы не можете редактировать чужой товар" });
+        }
+
+        // 4. Если мы дошли досюда — значит это наш товар. Обновляем.
+        if (title) service.title = title;
+        if (price) service.price = price;
+
+        await service.save();
+        res.json(service);
+
     } catch (error) {
-        res.status(500).json({ error: "Ошибка" });
+        console.error(error);
+        res.status(500).json({ error: "Ошибка на сервере" });
     }
 });
 
@@ -242,6 +254,7 @@ app.get('/api/services', async (req, res) => {
         console.error(error);
         res.status(500).json({ error: "Ошибка при получении данных из БД" });
     }
+    });
 
 app.get('/api/my-services', authenticateToken, async (req, res) => {
     try {
@@ -258,6 +271,6 @@ app.get('/api/my-services', authenticateToken, async (req, res) => {
         res.status(500).json({ error: "Ошибка при получении ваших услуг" });
     }
 });
-});
+
 
 start();

@@ -42,6 +42,42 @@ const deleteService = async (serviceId) => {
   }
 }
 
+const editPrice = async (service) => {
+  // 1. Открываем окно ввода. Второй аргумент (service.price) подставит текущую цену как значение по умолчанию.
+  const newPrice = prompt(`Введите новую цену для "${service.title}":`, service.price);
+
+  // 2. Если пользователь нажал "Отмена", prompt вернет null. Выходим из функции.
+  if (newPrice === null) return;
+
+  // 3. Превращаем текст в число и проверяем, что это не буквы
+  const priceValue = Number(newPrice);
+  if (isNaN(priceValue) || priceValue <= 0) {
+    alert("Пожалуйста, введите корректное число больше нуля");
+    return;
+  }
+
+  try {
+    // 4. Отправляем запрос на бэкенд
+    await axios.patch(`http://localhost:3000/api/services/${service.id}`, 
+      { price: priceValue }, // Тело запроса
+      { 
+        headers: { 
+          Authorization: `Bearer ${auth.token}` // Паспорт для бэкенда
+        } 
+      }
+    );
+
+    // 5. МАГИЯ Vue: Обновляем цену прямо в объекте
+    // Так как массив services реактивный, цифра на экране изменится сама!
+    service.price = priceValue;
+
+    alert("Цена успешно изменена!");
+  } catch (error) {
+    console.error(error);
+    alert("Не удалось изменить цену: " + (error.response?.data?.error || "ошибка сервера"));
+  }
+};
+
 // Запускаем загрузку при открытии страницы
 onMounted(fetchMyServices)
 </script>
@@ -65,6 +101,7 @@ onMounted(fetchMyServices)
         </div>
         <div class="actions">
           <button @click="deleteService(item.id)" class="delete-btn">Удалить</button>
+          <button @click="editPrice(item)" class="edit-btn">Изменить цену</button>
         </div>
       </div>
     </div>
@@ -116,5 +153,19 @@ onMounted(fetchMyServices)
   text-decoration: none;
   border-radius: 6px;
   margin-top: 10px;
+}
+
+.edit-btn {
+  background: #3498db;
+  color: white;
+  border: none;
+  padding: 8px 16px;
+  border-radius: 6px;
+  cursor: pointer;
+  margin-left: 10px; /* Чтобы не прилипала к кнопке удаления */
+}
+
+.edit-btn:hover {
+  background: #2980b9;
 }
 </style>
