@@ -22,6 +22,7 @@ const onLogout = () => {
       <div class="nav-right">
         <!-- Показываем, если ЗАЛОГИНЕН -->
         <template v-if="auth.token">
+        <RouterLink to="/my-services">Мои услуги</RouterLink>
           <RouterLink to="/add" class="add-btn">Выставить услугу</RouterLink>
           <span class="welcome-text"
             >Привет, <strong>{{ auth.username }}</strong

@@ -1,3 +1,4 @@
+require('dotenv').config();
 const express = require('express');
 const cors = require('cors'); // 1. Сначала импортируем библиотеку
 const sequelize = require('./db'); 
@@ -5,10 +6,10 @@ const { User, Service } = require('./models/associations');
 const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
 
-const SECRET_KEY = "SUPER_SECRET_KEY_123";
+const SECRET_KEY = process.env.JWT_SECRET;
 
 const app = express();
-const PORT = 3000; // 2. ТОЛЬКО ТЕПЕРЬ создаем само приложение app
+const PORT = process.env.PORT || 3000;  // 2. ТОЛЬКО ТЕПЕРЬ создаем само приложение app
 
 // 3. И только ПОСЛЕ создания app используем прослойки (middleware)
 app.use(cors()); 
@@ -241,6 +242,22 @@ app.get('/api/services', async (req, res) => {
         console.error(error);
         res.status(500).json({ error: "Ошибка при получении данных из БД" });
     }
+
+app.get('/api/my-services', authenticateToken, async (req, res) => {
+    try {
+
+        const services = await Service.findAll({ 
+            where: { userId: req.user.userId } 
+        });
+
+
+        res.json(services); 
+    }
+    catch (error) {
+        console.error(error); 
+        res.status(500).json({ error: "Ошибка при получении ваших услуг" });
+    }
+});
 });
 
 start();
