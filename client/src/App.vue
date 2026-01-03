@@ -33,8 +33,7 @@ const onLogout = () => {
 
         <!-- Показываем, если НЕ залогинен -->
         <template v-else>
-          <RouterLink to="/login">Вход</RouterLink>
-          <RouterLink to="/register">Регистрация</RouterLink>
+<RouterLink v-if="!auth.token" to="/auth">Вход / Регистрация</RouterLink>
         </template>
       </div>
     </nav>

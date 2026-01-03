@@ -273,4 +273,17 @@ app.get('/api/my-services', authenticateToken, async (req, res) => {
 });
 
 
+app.post('/api/auth/check-email', async (req, res) => {
+    try {
+        const { email } = req.body;
+        const user = await User.findOne({ where: { email } });
+        
+        // Отправляем true, если пользователь найден, и false, если нет
+        res.json({ exists: !!user });
+    } catch (error) {
+        res.status(500).json({ error: "Ошибка при проверке почты" });
+    }
+});
+
+
 start();

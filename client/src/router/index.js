@@ -1,7 +1,5 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import HomeView from '../views/HomeView.vue'
-import LoginView from '../views/LoginView.vue'
-import RegisterView from '../views/RegisterView.vue'
 import AddServiceView from '../views/AddServiceView.vue' // 1. ПРОВЕРЬ ЭТОТ ИМПОРТ
 import MyServicesView from '../views/MyServicesView.vue'
 
@@ -13,16 +11,11 @@ const router = createRouter({
       name: 'home',
       component: HomeView
     },
-    {
-      path: '/login',
-      name: 'login',
-      component: LoginView
-    },
-    {
-      path: '/register',
-      name: 'register',
-      component: RegisterView
-    },
+{
+  path: '/auth',
+  name: 'auth',
+  component: () => import('../views/AuthView.vue')
+},
     // 2. ПРОВЕРЬ ЭТОТ БЛОК
     {
       path: '/add',
