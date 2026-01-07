@@ -2,15 +2,13 @@
 import { ref, onMounted } from 'vue'
 import axios from 'axios'
 import { useAuthStore } from '../stores/auth'
-import { useServiceActions } from '../composables/useServiceActions' // 1. Импортируем нашу общую логику
+import { useServiceActions } from '../composables/useServiceActions'
 
 const auth = useAuthStore()
 const services = ref([])
-
-// 2. Достаем функции из нашего "композабла"
 const { editPrice, deleteService } = useServiceActions()
 
-// Получение списка всех услуг (оставляем здесь, так как это уникально для этой страницы)
+// 1. Загрузка всех услуг
 const getServices = async () => {
   try {
     const response = await axios.get('http://localhost:3000/api/services')
@@ -20,10 +18,26 @@ const getServices = async () => {
   }
 }
 
-// 3. Создаем небольшую обертку для удаления, чтобы передать наш список услуг
+// 2. Обертка для удаления
 const handleDelete = async (id) => {
-  // Вызываем функцию из файла и передаем ей массив, чтобы она его обновила после удаления
-  await deleteService(id, services)
+  services.value = await deleteService(id, services)
+}
+
+// 3. Функция покупки (ЭТОГО НЕ ХВАТАЛО)
+const buyService = async (serviceId) => {
+  if (!confirm('Вы действительно хотите приобрести эту услугу?')) return
+
+  try {
+    const response = await axios.post('http://localhost:3000/api/orders', 
+      { serviceId }, 
+      { headers: { Authorization: `Bearer ${auth.token}` } }
+    )
+    
+    alert(`Заказ #${response.data.id} успешно оформлен!`)
+  } catch (error) {
+    console.error(error)
+    alert(error.response?.data?.error || 'Ошибка при покупке')
+  }
 }
 
 onMounted(getServices)
@@ -37,22 +51,28 @@ onMounted(getServices)
       <div v-for="item in services" :key="item.id" class="card">
         <div class="card-content">
           <h3>{{ item.title }}</h3>
-          <p>
-            Цена: <strong>{{ item.price }} руб.</strong>
-          </p>
+          <p>Цена: <strong>{{ item.price }} руб.</strong></p>
           <p class="seller">Продавец: {{ item.User?.username || 'Неизвестен' }}</p>
         </div>
 
-        <div class="actions" v-if="auth.userId == item.userId">
-          <!-- Функция editPrice теперь берется из внешнего файла -->
-          <button @click="editPrice(item)" class="edit-btn">
-            Изменить цену
+        <div class="actions">
+          <!-- СЛУЧАЙ 1: Если я владелец — вижу кнопки управления -->
+          <template v-if="auth.token && auth.userId == item.userId">
+            <button @click="editPrice(item)" class="edit-btn">Изменить цену</button>
+            <button @click="handleDelete(item.id)" class="delete-btn">Удалить</button>
+          </template>
+
+          <!-- СЛУЧАЙ 2: Если я залогинен и это НЕ мой товар — вижу кнопку КУПИТЬ -->
+          <button 
+            v-else-if="auth.token" 
+            @click="buyService(item.id)" 
+            class="buy-btn"
+          >
+            Купить
           </button>
           
-          <!-- Используем нашу обертку handleDelete -->
-          <button @click="handleDelete(item.id)" class="delete-btn">
-            Удалить
-          </button>
+          <!-- СЛУЧАЙ 3: Если я гость — просто текст или ничего -->
+          <span v-else class="login-hint">Войдите, чтобы купить</span>
         </div>
       </div>
     </div>
@@ -60,17 +80,8 @@ onMounted(getServices)
 </template>
 
 <style scoped>
-/* Стили оставляем без изменений, они отличные */
-.home {
-  max-width: 900px;
-  margin: 0 auto;
-  padding: 20px;
-}
-.list {
-  display: flex;
-  flex-direction: column;
-  gap: 15px;
-}
+.home { max-width: 900px; margin: 0 auto; padding: 20px; }
+.list { display: flex; flex-direction: column; gap: 15px; }
 .card {
   border: 1px solid #ddd;
   padding: 20px;
@@ -80,40 +91,25 @@ onMounted(getServices)
   align-items: center;
   background: white;
   box-shadow: 0 4px 6px rgba(0, 0, 0, 0.05);
-  transition: transform 0.2s;
 }
-.card:hover {
-  transform: translateY(-2px);
-}
-.card-content h3 {
-  margin: 0 0 8px 0;
-  color: #2c3e50;
-  font-size: 1.2rem;
-}
-.seller {
-  font-size: 0.9rem;
-  color: #7f8c8d;
-  margin: 5px 0 0 0;
-}
-.actions {
-  display: flex;
-  gap: 10px;
-}
-.delete-btn, .edit-btn {
+
+.actions { display: flex; gap: 10px; align-items: center; }
+
+/* Стили для кнопок */
+.edit-btn { background-color: #3498db; color: white; }
+.delete-btn { background-color: #e74c3c; color: white; }
+.buy-btn { background-color: #27ae60; color: white; } /* Зеленая кнопка покупки */
+
+.edit-btn, .delete-btn, .buy-btn {
   border: none;
   padding: 10px 16px;
   border-radius: 6px;
   cursor: pointer;
   font-weight: bold;
-  font-size: 14px;
-  transition: opacity 0.2s;
 }
-.delete-btn { background-color: #ff4d4d; color: white; }
-.edit-btn { background-color: #3498db; color: white; }
-.delete-btn:hover, .edit-btn:hover { opacity: 0.8; }
 
-@media (max-width: 600px) {
-  .card { flex-direction: column; align-items: flex-start; gap: 15px; }
-  .actions { width: 100%; justify-content: space-between; }
-}
+.edit-btn:hover, .delete-btn:hover, .buy-btn:hover { opacity: 0.8; }
+
+.seller { color: #7f8c8d; font-size: 0.9rem; }
+.login-hint { color: #95a5a6; font-style: italic; font-size: 0.9rem; }
 </style>

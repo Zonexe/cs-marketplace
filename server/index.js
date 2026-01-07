@@ -2,7 +2,7 @@ require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
 const sequelize = require('./db'); 
-const { User, Service } = require('./models/associations');
+const { User, Service, Order } = require('./models/associations'); 
 const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
 
@@ -43,6 +43,8 @@ app.post('/api/auth/check-email', async (req, res) => {
     }
 });
 
+//-------------------------------------------------------------------------------------------------------------------------------------
+
 app.post('/api/users', async (req, res) => {
     try {
         const { username, email, password } = req.body;
@@ -56,6 +58,8 @@ app.post('/api/users', async (req, res) => {
         res.status(400).json({ error: "Ошибка при регистрации" });
     }
 });
+
+//-------------------------------------------------------------------------------------------------------------------------------------
 
 app.post('/api/login', async (req, res) => {
     try {
@@ -73,6 +77,8 @@ app.post('/api/login', async (req, res) => {
     }
 });
 
+//-------------------------------------------------------------------------------------------------------------------------------------
+
 app.get('/api/auth/profile', authenticateToken, async (req, res) => {
     try {
         const user = await User.findByPk(req.user.userId, {
@@ -84,6 +90,8 @@ app.get('/api/auth/profile', authenticateToken, async (req, res) => {
         res.status(500).json({ error: "Ошибка сервера" });
     }
 });
+
+//-------------------------------------------------------------------------------------------------------------------------------------
 
 app.patch('/api/auth/update', authenticateToken, async (req, res) => {
     try {
@@ -115,6 +123,8 @@ app.get('/api/services', async (req, res) => {
     }
 });
 
+//-------------------------------------------------------------------------------------------------------------------------------------
+
 app.get('/api/my-services', authenticateToken, async (req, res) => {
     try {
         const services = await Service.findAll({ where: { userId: req.user.userId } });
@@ -123,6 +133,8 @@ app.get('/api/my-services', authenticateToken, async (req, res) => {
         res.status(500).json({ error: "Ошибка сервера" });
     }
 });
+
+//-------------------------------------------------------------------------------------------------------------------------------------
 
 app.post('/api/services', authenticateToken, async (req, res) => {
     try {
@@ -133,6 +145,8 @@ app.post('/api/services', authenticateToken, async (req, res) => {
         res.status(500).json({ error: "Ошибка создания" });
     }
 });
+
+//-------------------------------------------------------------------------------------------------------------------------------------
 
 app.delete('/api/services/:id', authenticateToken, async (req, res) => {
     try {
@@ -145,6 +159,8 @@ app.delete('/api/services/:id', authenticateToken, async (req, res) => {
         res.status(500).json({ error: "Ошибка" });
     }
 });
+
+//-------------------------------------------------------------------------------------------------------------------------------------
 
 app.patch('/api/services/:id', authenticateToken, async (req, res) => {
     try {
@@ -160,6 +176,35 @@ app.patch('/api/services/:id', authenticateToken, async (req, res) => {
         res.status(500).json({ error: "Ошибка" });
     }
 });
+
+//-------------------------------------------------------------------------------------------------------------------------------------
+app.post('/api/orders', authenticateToken, async (req, res) => {
+    try {
+        const { serviceId } = req.body;
+        const service = await Service.findByPk(serviceId);
+
+        if (!service) return res.status(404).json({ error: 'Услуга не найдена' });
+
+        if (service.userId === req.user.userId) {
+            return res.status(403).json({ error: 'Нельзя купить свой товар' });
+        }
+
+        // ПРОВЕРЬ: используется ли здесь заглавная буква 'Order'?
+        const order = await Order.create({
+            serviceId: service.id,
+            buyerId: req.user.userId,
+            totalPrice: service.price, 
+            status: 'paid' 
+        });
+
+        res.status(201).json(order);
+    } catch (error) {
+        console.error("ОШИБКА ТУТ:", error); // ЭТО ПОМОЖЕТ НАМ УВИДЕТЬ ПРИЧИНУ В ТЕРМИНАЛЕ
+        res.status(500).json({ error: "Ошибка при оформлении заказа" });
+    }
+});
+
+//-------------------------------------------------------------------------------------------------------------------------------------
 
 // --- ЗАПУСК ---
 async function start() {
