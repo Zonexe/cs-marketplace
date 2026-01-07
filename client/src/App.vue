@@ -24,10 +24,10 @@ const onLogout = () => {
         <template v-if="auth.token">
         <RouterLink to="/my-services">Мои услуги</RouterLink>
           <RouterLink to="/add" class="add-btn">Выставить услугу</RouterLink>
-          <span class="welcome-text"
-            >Привет, <strong>{{ auth.username }}</strong
-            >!</span
-          >
+
+              <RouterLink to="/profile" class="welcome-link">
+       Привет, <strong>{{ auth.username }}</strong>!
+    </RouterLink>
           <button @click="onLogout" class="logout-btn">Выйти</button>
         </template>
 
@@ -126,5 +126,19 @@ nav {
 /* Контентная часть */
 .main-content {
   padding: 20px 50px;
+}
+
+.welcome-link {
+  color: white;
+  text-decoration: none;
+  margin-right: 15px;
+  padding: 5px 10px;
+  border-radius: 4px;
+  transition: background 0.2s;
+}
+
+.welcome-link:hover {
+  background: rgba(255, 255, 255, 0.1);
+  text-decoration: none;
 }
 </style>
