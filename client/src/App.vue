@@ -23,6 +23,7 @@ const onLogout = () => {
         <!-- Показываем, если ЗАЛОГИНЕН -->
         <template v-if="auth.token">
         <RouterLink to="/my-services">Мои услуги</RouterLink>
+        <RouterLink to="/my-purchases">Мои покупки</RouterLink>
           <RouterLink to="/add" class="add-btn">Выставить услугу</RouterLink>
 
               <RouterLink to="/profile" class="welcome-link">

@@ -33,6 +33,11 @@ const router = createRouter({
   name: 'profile',
   component: ProfileView
 },
+{
+  path: '/my-purchases',
+  name: 'my-purchases',
+  component: () => import('../views/MyPurchasesView.vue')
+},
   ]
 })
 

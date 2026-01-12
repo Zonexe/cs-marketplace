@@ -203,6 +203,27 @@ app.post('/api/orders', authenticateToken, async (req, res) => {
         res.status(500).json({ error: "Ошибка при оформлении заказа" });
     }
 });
+//-------------------------------------------------------------------------------------------------------------------------------------
+
+app.get( '/api/my-purchases',authenticateToken,async (req,res) => {
+
+    try{
+        const purchases = await Order.findAll({
+    where: { buyerId: req.user.userId },
+    include: [
+        {
+            model: Service,
+            include: { model: User, attributes: ['username'] } // Кто продал
+        }
+    ]
+})
+res.json(purchases);
+    } catch (error){
+        res.status(500).json({error:"Ошибка при выводе покупок"})
+    }
+
+
+});
 
 //-------------------------------------------------------------------------------------------------------------------------------------
 
