@@ -28,11 +28,12 @@ const buyService = async (serviceId) => {
   if (!confirm('Вы действительно хотите приобрести эту услугу?')) return
 
   try {
-    const response = await axios.post('http://localhost:3000/api/orders', 
-      { serviceId }, 
-      { headers: { Authorization: `Bearer ${auth.token}` } }
+    const response = await axios.post(
+      'http://localhost:3000/api/orders',
+      { serviceId },
+      { headers: { Authorization: `Bearer ${auth.token}` } },
     )
-    
+
     alert(`Заказ #${response.data.id} успешно оформлен!`)
   } catch (error) {
     console.error(error)
@@ -51,7 +52,9 @@ onMounted(getServices)
       <div v-for="item in services" :key="item.id" class="card">
         <div class="card-content">
           <h3>{{ item.title }}</h3>
-          <p>Цена: <strong>{{ item.price }} руб.</strong></p>
+          <p>
+            Цена: <strong>{{ item.price }} руб.</strong>
+          </p>
           <p class="seller">Продавец: {{ item.User?.username || 'Неизвестен' }}</p>
         </div>
 
@@ -63,14 +66,10 @@ onMounted(getServices)
           </template>
 
           <!-- СЛУЧАЙ 2: Если я залогинен и это НЕ мой товар — вижу кнопку КУПИТЬ -->
-          <button 
-            v-else-if="auth.token" 
-            @click="buyService(item.id)" 
-            class="buy-btn"
-          >
+          <button v-else-if="auth.token" @click="buyService(item.id)" class="buy-btn">
             Купить
           </button>
-          
+
           <!-- СЛУЧАЙ 3: Если я гость — просто текст или ничего -->
           <span v-else class="login-hint">Войдите, чтобы купить</span>
         </div>
@@ -80,8 +79,16 @@ onMounted(getServices)
 </template>
 
 <style scoped>
-.home { max-width: 900px; margin: 0 auto; padding: 20px; }
-.list { display: flex; flex-direction: column; gap: 15px; }
+.home {
+  max-width: 900px;
+  margin: 0 auto;
+  padding: 20px;
+}
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+}
 .card {
   border: 1px solid #ddd;
   padding: 20px;
@@ -93,14 +100,29 @@ onMounted(getServices)
   box-shadow: 0 4px 6px rgba(0, 0, 0, 0.05);
 }
 
-.actions { display: flex; gap: 10px; align-items: center; }
+.actions {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
 
 /* Стили для кнопок */
-.edit-btn { background-color: #3498db; color: white; }
-.delete-btn { background-color: #e74c3c; color: white; }
-.buy-btn { background-color: #27ae60; color: white; } /* Зеленая кнопка покупки */
+.edit-btn {
+  background-color: #3498db;
+  color: white;
+}
+.delete-btn {
+  background-color: #e74c3c;
+  color: white;
+}
+.buy-btn {
+  background-color: #27ae60;
+  color: white;
+} /* Зеленая кнопка покупки */
 
-.edit-btn, .delete-btn, .buy-btn {
+.edit-btn,
+.delete-btn,
+.buy-btn {
   border: none;
   padding: 10px 16px;
   border-radius: 6px;
@@ -108,8 +130,19 @@ onMounted(getServices)
   font-weight: bold;
 }
 
-.edit-btn:hover, .delete-btn:hover, .buy-btn:hover { opacity: 0.8; }
+.edit-btn:hover,
+.delete-btn:hover,
+.buy-btn:hover {
+  opacity: 0.8;
+}
 
-.seller { color: #7f8c8d; font-size: 0.9rem; }
-.login-hint { color: #95a5a6; font-style: italic; font-size: 0.9rem; }
+.seller {
+  color: #7f8c8d;
+  font-size: 0.9rem;
+}
+.login-hint {
+  color: #95a5a6;
+  font-style: italic;
+  font-size: 0.9rem;
+}
 </style>

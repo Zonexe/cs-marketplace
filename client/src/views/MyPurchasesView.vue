@@ -10,11 +10,11 @@ const loading = ref(true)
 const fetchPurchases = async () => {
   try {
     const response = await axios.get('http://localhost:3000/api/my-purchases', {
-      headers: { Authorization: `Bearer ${auth.token}` }
+      headers: { Authorization: `Bearer ${auth.token}` },
     })
     purchases.value = response.data
   } catch (error) {
-    console.error("Ошибка при загрузке покупок:", error)
+    console.error('Ошибка при загрузке покупок:', error)
   } finally {
     loading.value = false
   }
@@ -27,7 +27,7 @@ const formatDate = (dateString) => {
     month: '2-digit',
     year: 'numeric',
     hour: '2-digit',
-    minute: '2-digit'
+    minute: '2-digit',
   })
 }
 
@@ -37,7 +37,7 @@ onMounted(fetchPurchases)
 <template>
   <div class="purchases-container">
     <h1>🛒 Мои покупки</h1>
-    
+
     <div v-if="loading" class="status-msg">Загрузка ваших заказов...</div>
 
     <div v-else-if="purchases.length === 0" class="status-msg">
@@ -50,11 +50,11 @@ onMounted(fetchPurchases)
         <div class="purchase-info">
           <!-- Достаем название из вложенного объекта Service -->
           <h3>{{ item.Service?.title || 'Услуга удалена' }}</h3>
-          
+
           <p class="purchase-meta">
             Дата: <span>{{ formatDate(item.createdAt) }}</span>
           </p>
-          
+
           <p class="seller-info">
             <!-- Достаем ник продавца из Service -> User -->
             Продавец: <strong>{{ item.Service?.User?.username || 'Неизвестен' }}</strong>
@@ -98,7 +98,7 @@ h1 {
   border-radius: 12px;
   margin-bottom: 15px;
   border: 1px solid #eee;
-  box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
 }
 
 .purchase-info h3 {
@@ -106,7 +106,8 @@ h1 {
   color: #2c3e50;
 }
 
-.purchase-meta, .seller-info {
+.purchase-meta,
+.seller-info {
   margin: 5px 0;
   font-size: 0.9rem;
   color: #7f8c8d;

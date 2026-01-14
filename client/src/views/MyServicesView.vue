@@ -14,8 +14,8 @@ const fetchMyServices = async () => {
   try {
     const response = await axios.get('http://localhost:3000/api/my-services', {
       headers: {
-        Authorization: `Bearer ${auth.token}`
-      }
+        Authorization: `Bearer ${auth.token}`,
+      },
     })
     myServices.value = response.data
   } catch (error) {
@@ -38,7 +38,7 @@ onMounted(fetchMyServices)
 <template>
   <div class="my-services-container">
     <h1>Мои объявления</h1>
-    
+
     <div v-if="myServices.length === 0" class="empty-state">
       <p>У вас пока нет активных объявлений.</p>
       <RouterLink to="/add" class="btn-primary">Выставить первую услугу</RouterLink>
@@ -62,12 +62,56 @@ onMounted(fetchMyServices)
 
 <style scoped>
 /* Стили оставляем те же, они отличные */
-.my-services-container { max-width: 800px; margin: 0 auto; padding: 20px; }
-.empty-state { text-align: center; margin-top: 50px; }
-.card { display: flex; justify-content: space-between; align-items: center; padding: 20px; border: 1px solid #ddd; border-radius: 12px; margin-bottom: 15px; background: white; }
-.price { font-weight: bold; color: #2c3e50; }
-.delete-btn { background: #ff4757; color: white; border: none; padding: 8px 16px; border-radius: 6px; cursor: pointer; }
-.btn-primary { display: inline-block; background: #42b983; color: white; padding: 10px 20px; text-decoration: none; border-radius: 6px; margin-top: 10px; }
-.edit-btn { background: #3498db; color: white; border: none; padding: 8px 16px; border-radius: 6px; cursor: pointer; margin-left: 10px; }
-.edit-btn:hover { background: #2980b9; }
+.my-services-container {
+  max-width: 800px;
+  margin: 0 auto;
+  padding: 20px;
+}
+.empty-state {
+  text-align: center;
+  margin-top: 50px;
+}
+.card {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 20px;
+  border: 1px solid #ddd;
+  border-radius: 12px;
+  margin-bottom: 15px;
+  background: white;
+}
+.price {
+  font-weight: bold;
+  color: #2c3e50;
+}
+.delete-btn {
+  background: #ff4757;
+  color: white;
+  border: none;
+  padding: 8px 16px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.btn-primary {
+  display: inline-block;
+  background: #42b983;
+  color: white;
+  padding: 10px 20px;
+  text-decoration: none;
+  border-radius: 6px;
+  margin-top: 10px;
+}
+.edit-btn {
+  background: #3498db;
+  color: white;
+  border: none;
+  padding: 8px 16px;
+  border-radius: 6px;
+  cursor: pointer;
+  margin-left: 10px;
+}
+.edit-btn:hover {
+  background: #2980b9;
+}
 </style>

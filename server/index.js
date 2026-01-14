@@ -227,6 +227,31 @@ res.json(purchases);
 
 //-------------------------------------------------------------------------------------------------------------------------------------
 
+app.get('/api/my-sales', authenticateToken, async (req, res) => {
+    try {
+        const sales = await Order.findAll({
+            include: [
+                {
+                    model: Service,
+                    where: { userId: req.user.userId }, // Ищем только ЗАКАЗЫ моих услуг
+                    attributes: ['title', 'price']
+                },
+                {
+                    model: User,
+                    as: 'buyer', // Кто купил у меня
+                    attributes: ['username', 'email']
+                }
+            ]
+        });
+        res.json(sales);
+    } catch (error) {
+        console.error(error);
+        res.status(500).json({ error: "Ошибка при получении списка продаж" });
+    }
+});
+
+//-------------------------------------------------------------------------------------------------------------------------------------
+
 // --- ЗАПУСК ---
 async function start() {
     try {
