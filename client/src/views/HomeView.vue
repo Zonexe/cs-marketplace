@@ -6,8 +6,8 @@ import { useServiceActions } from '../composables/useServiceActions'
 
 const auth = useAuthStore()
 const services = ref([])
-const categories = ref([]) // Список всех категорий для кнопок
-const selectedCategoryId = ref(null) // Храним ID выбранного фильтра
+const categories = ref([]) 
+const selectedCategoryId = ref(null) 
 
 const { editPrice, deleteService } = useServiceActions()
 
