@@ -2,7 +2,7 @@ require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
 const sequelize = require('./db'); 
-const { User, Service, Order } = require('./models/associations'); 
+const { User, Service, Order, Category } = require('./models/associations');
 const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
 
@@ -116,7 +116,12 @@ app.patch('/api/auth/update', authenticateToken, async (req, res) => {
 
 app.get('/api/services', async (req, res) => {
     try {
-        const services = await Service.findAll({ include: { model: User, attributes: ['username', 'email'] } }); 
+        const services = await Service.findAll({
+            include: [
+                { model: User, attributes: ['username'] },
+                { model: Category, attributes: ['name'] } // Убедись, что это здесь есть!
+            ]
+        }); 
         res.json(services);
     } catch (error) {
         res.status(500).json({ error: "Ошибка БД" });
@@ -138,11 +143,19 @@ app.get('/api/my-services', authenticateToken, async (req, res) => {
 
 app.post('/api/services', authenticateToken, async (req, res) => {
     try {
-        const { title, price } = req.body;
-        const newService = await Service.create({ title, price, userId: req.user.userId });
+        // 1. Достаем categoryId из присланных данных
+        const { title, price, categoryId } = req.body; 
+
+        const newService = await Service.create({ 
+            title, 
+            price, 
+            categoryId, // 2. ОБЯЗАТЕЛЬНО записываем его в базу
+            userId: req.user.userId 
+        });
         res.status(201).json(newService);
     } catch (error) {
-        res.status(500).json({ error: "Ошибка создания" });
+        console.error(error);
+        res.status(500).json({ error: "Ошибка создания услуги" });
     }
 });
 
@@ -226,6 +239,31 @@ res.json(purchases);
 });
 
 //-------------------------------------------------------------------------------------------------------------------------------------
+app.get('/api/categories', async (req, res) => {
+    try {
+        const categories = await Category.findAll();
+        res.json(categories);
+    } catch (e) {
+        res.status(500).json({ error: "Ошибка при получении категорий" });
+    }
+});
+//-------------------------------------------------------------------------------------------------------------------------------------
+app.post('/api/services', authenticateToken, async (req, res) => {
+    try {
+        const { title, price, categoryId } = req.body;
+        const newService = await Service.create({ 
+            title, 
+            price, 
+            categoryId, 
+            userId: req.user.userId 
+        });
+        res.status(201).json(newService);
+    } catch (error) {
+        res.status(500).json({ error: "Ошибка создания услуги" });
+    }
+});
+
+//-------------------------------------------------------------------------------------------------------------------------------------
 
 app.get('/api/my-sales', authenticateToken, async (req, res) => {
     try {
@@ -256,8 +294,22 @@ app.get('/api/my-sales', authenticateToken, async (req, res) => {
 async function start() {
     try {
         await sequelize.authenticate();
-        await sequelize.sync({ alter: true }); 
+        await sequelize.sync({ alter: true });
         console.log('Подключение к PostgreSQL успешно!');
+
+
+const count = await Category.count();
+        if (count === 0) {
+            await Category.bulkCreate([
+                { name: 'Персональные тренировки' },
+                { name: 'Разбор карт / Демок' },
+                { name: 'Буст ELO' },
+                { name: 'Тренировки команд' }
+            ]);
+            console.log('Начальные категории для CS-Marketplace созданы!');
+        }
+        // ------------------------
+
         app.listen(PORT, () => console.log(`Сервер: http://localhost:${PORT}`));
     } catch (error) {
         console.error('Критическая ошибка:', error);
