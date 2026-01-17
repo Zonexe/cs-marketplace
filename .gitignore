@@ -1,12 +1,24 @@
-# Игнорируем зависимости (библиотеки)
+# Зависимости (библиотеки)
 node_modules/
 **/node_modules/
 
-# Игнорируем файлы настроек среды (пароли и ключи)
-.env
+# Настройки сервера и секреты
+server/.env
+server/database.json
 
-# Игнорируем папки сборки фронтенда
-dist/
+# Сборка фронтенда
+client/dist/
+client/dist-ssr/
 
-# Игнорируем настройки редактора
+# Логи
+*.log
+npm-debug.log*
+
+# Редакторы (VS Code, WebStorm)
 .vscode/
+client/.vscode/
+.idea/
+
+# Прочее
+.DS_Store
+*.local
