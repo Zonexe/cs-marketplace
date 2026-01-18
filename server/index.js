@@ -290,12 +290,12 @@ io.on('connection', (socket) => {
 });
 
 app.post('/api/chats', authenticateToken, async (req, res) => {
-    try{
-        const {serviceId} = req.body
+    try {
+        const { serviceId } = req.body;
         const service = await Service.findByPk(serviceId);
-
         if (!service) return res.status(404).json({ error: "Услуга не найдена" });
-        
+
+        // findOrCreate возвращает МАССИВ [чат, создано_ли]
         const [chat, created] = await Chat.findOrCreate({
             where: {
                 serviceId: serviceId,
@@ -304,14 +304,12 @@ app.post('/api/chats', authenticateToken, async (req, res) => {
             }
         });
 
-        res.json(chat);
-
-    } catch (e) {
-        console.error(e);
-        res.status(500).json({error:"Ошибка при создании чата"})
+        // ОТПРАВЛЯЕМ ТОЛЬКО ОБЪЕКТ ЧАТА
+        res.json(chat); 
+    } catch (error) {
+        res.status(500).json({ error: "Ошибка сервера" });
     }
-
-    });
+});
 
 app.get('/api/chats', authenticateToken, async (req, res) => {
     try {
@@ -338,6 +336,21 @@ app.get('/api/chats', authenticateToken, async (req, res) => {
     } catch (e) {
         console.error(e);
         res.status(500).json({ error: "Ошибка при получении списка чатов" });
+    }
+});
+
+app.get('/api/chats/:id', authenticateToken, async (req, res) => {
+    try {
+        const chat = await Chat.findByPk(req.params.id, {
+            include: [
+                { model: Service },
+                { model: User, as: 'seller', attributes: ['username'] },
+                { model: User, as: 'buyer', attributes: ['username'] }
+            ]
+        });
+        res.json(chat);
+    } catch (e) {
+        res.status(500).json({ error: "Ошибка сервера" });
     }
 });
 

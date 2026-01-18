@@ -3,11 +3,13 @@ import { ref, onMounted, computed } from 'vue'
 import axios from 'axios'
 import { useAuthStore } from '../stores/auth'
 import { useServiceActions } from '../composables/useServiceActions'
+import { useRouter } from 'vue-router'
 
 const auth = useAuthStore()
 const services = ref([])
-const categories = ref([]) 
-const selectedCategoryId = ref(null) 
+const categories = ref([])
+const selectedCategoryId = ref(null)
+const router = useRouter() // 2. Инициализируем
 
 const { editPrice, deleteService } = useServiceActions()
 
@@ -40,17 +42,22 @@ const handleDelete = async (id) => {
 }
 
 // 4. Функция покупки
+// Убедись, что функция называется buyService
 const buyService = async (serviceId) => {
-  if (!confirm('Вы действительно хотите приобрести эту услугу?')) return
   try {
     const response = await axios.post(
-      'http://localhost:3000/api/orders',
+      'http://localhost:3000/api/chats',
       { serviceId },
       { headers: { Authorization: `Bearer ${auth.token}` } },
     )
-    alert(`Заказ #${response.data.id} успешно оформлен!`)
+
+    const chatId = response.data.id
+    if (chatId) {
+      router.push(`/chats/${chatId}`)
+    }
   } catch (error) {
-    alert(error.response?.data?.error || 'Ошибка при покупке')
+    console.error(error)
+    alert('Ошибка при создании чата')
   }
 }
 

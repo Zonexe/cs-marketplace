@@ -17,6 +17,7 @@ const onLogout = () => {
       <!-- СЛЕВА: Только Логотип -->
       <div class="nav-left">
         <RouterLink to="/" class="logo">CS-Marketplace</RouterLink>
+        <RouterLink v-if="auth.token" to="/chats">💬 Сообщения</RouterLink>
       </div>
 
       <!-- СПРАВА: Всё остальное в твоем порядке -->

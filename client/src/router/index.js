@@ -5,7 +5,7 @@ import ProfileView from '../views/ProfileView.vue'
 import AddServiceView from '../views/AddServiceView.vue'
 import MyServicesView from '../views/MyServicesView.vue'
 import MyPurchasesView from '../views/MyPurchasesView.vue'
-import MySalesView from '../views/MySalesView.vue' // 1. Импортируем новый файл
+import MySalesView from '../views/MySalesView.vue'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -40,11 +40,23 @@ const router = createRouter({
       name: 'my-purchases',
       component: MyPurchasesView
     },
-    // 2. Добавляем путь для продаж
     {
       path: '/my-sales',
       name: 'my-sales',
       component: MySalesView
+    },
+    
+    // --- ВОТ СЮДА МЫ ДОБАВЛЯЕМ ЧАТЫ ---
+    {
+      path: '/chats',
+      name: 'chats',
+      // Мы используем ленивую загрузку (import внутри), это хорошо для скорости
+      component: () => import('../views/ChatListView.vue')
+    },
+    {
+      path: '/chats/:id',
+      name: 'chat-detail',
+      component: () => import('../views/ChatView.vue')
     }
   ]
 })
