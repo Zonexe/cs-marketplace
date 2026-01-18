@@ -197,15 +197,35 @@ app.post('/api/orders', authenticateToken, async (req, res) => {
         if (!service) return res.status(404).json({ error: 'Услуга не найдена' });
         if (service.userId === req.user.userId) return res.status(403).json({ error: 'Нельзя купить свой товар' });
 
+        // 1. Создаем заказ
         const order = await Order.create({
             serviceId: service.id,
             buyerId: req.user.userId,
             totalPrice: service.price, 
             status: 'paid' 
         });
+
+        // 2. Находим чат между этими людьми по этой услуге
+        const chat = await Chat.findOne({
+            where: { serviceId: service.id, buyerId: req.user.userId }
+        });
+
+        if (chat) {
+            // 3. Создаем системное сообщение
+            const systemMsg = await Message.create({
+                chatId: chat.id,
+                senderId: req.user.userId, // Формально отправитель - покупатель
+                content: `✅ ЗАКАЗ ОПЛАЧЕН. Номер заказа: #${order.id}`,
+                type: 'system' // ВОТ ОНО - ОТЛИЧИЕ!
+            });
+
+            // 4. Мгновенно шлем в сокеты
+            io.to(`chat_${chat.id}`).emit('receive_message', systemMsg);
+        }
+
         res.status(201).json(order);
     } catch (error) {
-        res.status(500).json({ error: "Ошибка при оформлении заказа" });
+        res.status(500).json({ error: "Ошибка" });
     }
 });
 

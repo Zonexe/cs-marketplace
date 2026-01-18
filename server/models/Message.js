@@ -26,6 +26,10 @@ const Message = sequelize.define('Message', {
     readAt: {
         type: DataTypes.DATE,
         allowNull: true
+    },
+        type: {
+        type: DataTypes.STRING,
+        defaultValue: 'user' 
     }
 }); 
 

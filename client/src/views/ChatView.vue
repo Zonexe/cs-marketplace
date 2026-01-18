@@ -9,13 +9,12 @@ const route = useRoute()
 const auth = useAuthStore()
 const chatId = route.params.id
 
-const chatInfo = ref(null) // Информация о чате (услуга, продавец)
+const chatInfo = ref(null)
 const messages = ref([])
 const newMessage = ref('')
 const socket = ref(null)
 const messagesContainer = ref(null)
 
-// Автопрокрутка вниз
 const scrollToBottom = async () => {
   await nextTick()
   if (messagesContainer.value) {
@@ -23,7 +22,6 @@ const scrollToBottom = async () => {
   }
 }
 
-// 1. Загрузка данных о самом чате (услуга, участники)
 const fetchChatInfo = async () => {
   try {
     const res = await axios.get(`http://localhost:3000/api/chats/${chatId}`, {
@@ -35,7 +33,6 @@ const fetchChatInfo = async () => {
   }
 }
 
-// 2. Функция оплаты прямо из чата
 const confirmPurchase = async () => {
   if (
     !confirm(
@@ -50,14 +47,13 @@ const confirmPurchase = async () => {
       { serviceId: chatInfo.value.serviceId },
       { headers: { Authorization: `Bearer ${auth.token}` } },
     )
-    alert('Оплата прошла успешно! Заказ оформлен.')
+    alert('Оплата прошла успешно!')
   } catch (error) {
     alert(error.response?.data?.error || 'Ошибка при оплате')
   }
 }
 
 onMounted(async () => {
-  // Загружаем инфо о чате и сообщения параллельно
   fetchChatInfo()
 
   const res = await axios.get(`http://localhost:3000/api/chats/${chatId}/messages`, {
@@ -66,7 +62,6 @@ onMounted(async () => {
   messages.value = res.data
   scrollToBottom()
 
-  // Подключаемся к сокетам
   socket.value = io('http://localhost:3000')
   socket.value.emit('join_chat', chatId)
 
@@ -93,7 +88,6 @@ onUnmounted(() => {
 
 <template>
   <div class="chat-page">
-    <!-- ВЕРХНИЙ БАННЕР С ОПЛАТОЙ -->
     <div v-if="chatInfo" class="service-banner">
       <div class="service-info">
         <span class="label">Сделка по услуге:</span>
@@ -101,24 +95,30 @@ onUnmounted(() => {
         <span class="service-price">{{ chatInfo.Service?.price }} руб.</span>
       </div>
 
-      <!-- Кнопку оплаты видит только покупатель -->
       <button v-if="auth.userId == chatInfo.buyerId" @click="confirmPurchase" class="pay-btn">
         Оплатить заказ
       </button>
     </div>
 
-    <!-- ОКНО СООБЩЕНИЙ -->
     <div class="chat-window">
       <div class="messages" ref="messagesContainer">
-        <div
-          v-for="msg in messages"
-          :key="msg.id"
-          :class="['message', msg.senderId == auth.userId ? 'my' : 'others']"
-        >
-          <span class="sender-name">{{
-            msg.sender?.username || (msg.senderId == auth.userId ? 'Вы' : 'Собеседник')
-          }}</span>
-          <p class="text">{{ msg.content }}</p>
+        <!-- 
+           ИЗМЕНЕНИЕ ТУТ:
+           Мы перебираем сообщения и для каждого проверяем его тип.
+        -->
+        <div v-for="msg in messages" :key="msg.id" class="message-wrapper">
+          <!-- Вариант 1: Системное сообщение (Оплата, уведомления) -->
+          <div v-if="msg.type === 'system'" class="system-message">
+            {{ msg.content }}
+          </div>
+
+          <!-- Вариант 2: Обычное сообщение пользователя (твой старый код) -->
+          <div v-else :class="['message', msg.senderId == auth.userId ? 'my' : 'others']">
+            <span class="sender-name">{{
+              msg.sender?.username || (msg.senderId == auth.userId ? 'Вы' : 'Собеседник')
+            }}</span>
+            <p class="text">{{ msg.content }}</p>
+          </div>
         </div>
       </div>
 
@@ -140,7 +140,26 @@ onUnmounted(() => {
   margin: 0 auto;
 }
 
-/* Стили баннера оплаты */
+/* Центрируем системные сообщения и убираем обертку-флекс для них */
+.message-wrapper {
+  display: flex;
+  flex-direction: column;
+}
+
+/* СТИЛИ СИСТЕМНОГО СООБЩЕНИЯ */
+.system-message {
+  align-self: center; /* Текст будет по центру */
+  background: #f1f2f6; /* Нейтральный серый цвет */
+  color: #57606f;
+  padding: 8px 20px;
+  border-radius: 20px;
+  font-size: 0.8rem;
+  font-weight: bold;
+  margin: 10px 0;
+  border: 1px solid #dfe4ea;
+  text-align: center;
+}
+
 .service-banner {
   display: flex;
   justify-content: space-between;
@@ -152,7 +171,6 @@ onUnmounted(() => {
   border: 1px solid #ddd;
   box-shadow: 0 4px 6px rgba(0, 0, 0, 0.05);
 }
-
 .service-title {
   margin: 5px 0;
   font-size: 1.2rem;
@@ -168,7 +186,6 @@ onUnmounted(() => {
   color: #7f8c8d;
   text-transform: uppercase;
 }
-
 .pay-btn {
   background: #27ae60;
   color: white;
@@ -183,7 +200,6 @@ onUnmounted(() => {
   background: #219150;
 }
 
-/* Стили окна чата */
 .chat-window {
   height: 65vh;
   display: flex;
@@ -193,7 +209,6 @@ onUnmounted(() => {
   border: 1px solid #ddd;
   overflow: hidden;
 }
-
 .messages {
   flex: 1;
   overflow-y: auto;
@@ -203,28 +218,24 @@ onUnmounted(() => {
   gap: 12px;
   background: #f9f9f9;
 }
-
 .message {
   max-width: 75%;
   padding: 10px 15px;
   border-radius: 15px;
   position: relative;
 }
-
 .sender-name {
   font-size: 0.7rem;
   font-weight: bold;
   margin-bottom: 4px;
   display: block;
 }
-
 .my {
   align-self: flex-end;
   background: #42b983;
   color: white;
   border-bottom-right-radius: 2px;
 }
-
 .others {
   align-self: flex-start;
   background: white;
@@ -232,7 +243,6 @@ onUnmounted(() => {
   border: 1px solid #eee;
   border-bottom-left-radius: 2px;
 }
-
 .input-area {
   padding: 20px;
   background: white;
@@ -240,7 +250,6 @@ onUnmounted(() => {
   display: flex;
   gap: 10px;
 }
-
 input {
   flex: 1;
   padding: 12px;
@@ -248,7 +257,6 @@ input {
   border: 1px solid #ddd;
   outline: none;
 }
-
 .send-btn {
   background: #3498db;
   color: white;
