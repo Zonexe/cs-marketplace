@@ -61,9 +61,22 @@ onMounted(fetchSales)
           </p>
         </div>
 
+        <!-- Внутри v-for для продаж -->
         <div class="sale-price-block">
           <div class="price">+{{ item.totalPrice }} руб.</div>
-          <div class="status-badge">Завершено</div>
+
+          <!-- Заменяем "Завершено" на динамический статус -->
+          <div :class="['status-badge', item.status]">
+            {{
+              item.status === 'paid'
+                ? 'Оплачено'
+                : item.status === 'delivered'
+                  ? 'Ожидает подтверждения'
+                  : item.status === 'completed'
+                    ? 'Выполнено'
+                    : item.status
+            }}
+          </div>
         </div>
       </div>
     </div>
@@ -144,4 +157,16 @@ h1 {
   text-decoration: none;
   border-radius: 8px;
 }
+.status-badge.paid {
+  background: #fff3e0;
+  color: #ef6c00;
+} /* Оранжевый */
+.status-badge.delivered {
+  background: #e3f2fd;
+  color: #1976d2;
+} /* Синий */
+.status-badge.completed {
+  background: #e8f5e9;
+  color: #2e7d32;
+} /* Зеленый */
 </style>

@@ -8,7 +8,6 @@ const http = require('http');
 const { Server } = require('socket.io');
 const { Op } = require('sequelize');
 
-
 const { User, Service, Order, Category, Chat, Message } = require('./models/associations');
 
 const SECRET_KEY = process.env.JWT_SECRET;
@@ -16,7 +15,6 @@ const app = express();
 const server = http.createServer(app); 
 const PORT = process.env.PORT || 3000;
 
-// Инициализация Socket.io
 const io = new Server(server, {
     cors: {
         origin: "http://localhost:5173", 
@@ -27,7 +25,7 @@ const io = new Server(server, {
 app.use(cors()); 
 app.use(express.json()); 
 
-// --- MIDDLEWARE (ЗАЩИТА МАРШРУТОВ) ---
+// --- MIDDLEWARE ---
 const authenticateToken = (req, res, next) => {
     const authHeader = req.headers['authorization'];
     const token = authHeader && authHeader.split(' ')[1]; 
@@ -75,7 +73,7 @@ app.post('/api/login', async (req, res) => {
     try {
         const { email, username, password } = req.body;
         const user = await User.findOne({ 
-            where: { [require('sequelize').Op.or]: [email ? { email } : null, username ? { username } : null].filter(Boolean) } 
+            where: { [Op.or]: [email ? { email } : null, username ? { username } : null].filter(Boolean) } 
         });
         if (!user || !(await bcrypt.compare(password, user.password))) {
             return res.status(401).json({ error: "Неверный логин или пароль" });
@@ -83,7 +81,6 @@ app.post('/api/login', async (req, res) => {
         const token = jwt.sign({ userId: user.id, role: user.role }, SECRET_KEY, { expiresIn: '24h' });
         res.json({ token, username: user.username, id: user.id });
     } catch (error) {
-        console.error("Ошибка при логине:", error);
         res.status(500).json({ error: "Ошибка сервера" });
     }
 });
@@ -127,11 +124,11 @@ app.get('/api/services', async (req, res) => {
             include: [
                 { model: User, attributes: ['username'] },
                 { model: Category, attributes: ['name'] }
-            ]
+            ],
+            order: [['createdAt', 'DESC']]
         }); 
         res.json(services);
     } catch (error) {
-        console.error("ПОЛНАЯ ОШИБКА ТУТ:", error); // Добавь эту строку!
         res.status(500).json({ error: "Ошибка БД" });
     }
 });
@@ -148,15 +145,18 @@ app.get('/api/my-services', authenticateToken, async (req, res) => {
 app.post('/api/services', authenticateToken, async (req, res) => {
     try {
         const { title, price, categoryId } = req.body; 
-        const newService = await Service.create({ 
-            title, 
-            price, 
-            categoryId, 
-            userId: req.user.userId 
+        const newService = await Service.create({ title, price, categoryId, userId: req.user.userId });
+
+        const serviceWithData = await Service.findByPk(newService.id, {
+            include: [
+                { model: User, attributes: ['username'] }, 
+                { model: Category, attributes: ['name'] }
+            ]
         });
-        res.status(201).json(newService);
+
+        io.emit('new_service_created', serviceWithData);
+        res.status(201).json(serviceWithData);
     } catch (error) {
-        console.error(error);
         res.status(500).json({ error: "Ошибка создания услуги" });
     }
 });
@@ -175,12 +175,11 @@ app.delete('/api/services/:id', authenticateToken, async (req, res) => {
 
 app.patch('/api/services/:id', authenticateToken, async (req, res) => {
     try {
-        const { title, price } = req.body;
+        const { price } = req.body;
         const service = await Service.findByPk(req.params.id);
         if (!service) return res.status(404).json({ error: "Не найдено" });
         if (service.userId !== req.user.userId) return res.status(403).json({ error: "Чужое!" });
-        if (title) service.title = title;
-        if (price) service.price = price;
+        service.price = price;
         await service.save();
         res.json(service);
     } catch (error) {
@@ -194,10 +193,8 @@ app.post('/api/orders', authenticateToken, async (req, res) => {
     try {
         const { serviceId } = req.body;
         const service = await Service.findByPk(serviceId);
-        if (!service) return res.status(404).json({ error: 'Услуга не найдена' });
-        if (service.userId === req.user.userId) return res.status(403).json({ error: 'Нельзя купить свой товар' });
+        if (!service) return res.status(404).json({ error: 'Не найдено' });
 
-        // 1. Создаем заказ
         const order = await Order.create({
             serviceId: service.id,
             buyerId: req.user.userId,
@@ -205,27 +202,54 @@ app.post('/api/orders', authenticateToken, async (req, res) => {
             status: 'paid' 
         });
 
-        // 2. Находим чат между этими людьми по этой услуге
-        const chat = await Chat.findOne({
-            where: { serviceId: service.id, buyerId: req.user.userId }
-        });
-
+        const chat = await Chat.findOne({ where: { serviceId: service.id, buyerId: req.user.userId } });
         if (chat) {
-            // 3. Создаем системное сообщение
             const systemMsg = await Message.create({
                 chatId: chat.id,
-                senderId: req.user.userId, // Формально отправитель - покупатель
+                senderId: req.user.userId,
                 content: `✅ ЗАКАЗ ОПЛАЧЕН. Номер заказа: #${order.id}`,
-                type: 'system' // ВОТ ОНО - ОТЛИЧИЕ!
+                type: 'system'
             });
 
-            // 4. Мгновенно шлем в сокеты
+            // 1. Отправляем сообщение
             io.to(`chat_${chat.id}`).emit('receive_message', systemMsg);
-        }
 
+            // 2. ВОТ ЭТА СТРОКА НУЖНА: Сообщаем об обновлении статуса!
+            io.to(`chat_${chat.id}`).emit('order_status_updated', order);
+        }
         res.status(201).json(order);
     } catch (error) {
         res.status(500).json({ error: "Ошибка" });
+    }
+});
+
+app.patch('/api/orders/:id/status', authenticateToken, async (req, res) => {
+    try {
+        const { newStatus } = req.body;
+        const order = await Order.findByPk(req.params.id, { include: [{ model: Service }] });
+        if (!order) return res.status(404).json({ error: "Заказ не найден" });
+
+        order.status = newStatus;
+        await order.save();
+
+        const chat = await Chat.findOne({ where: { serviceId: order.serviceId, buyerId: order.buyerId } });
+        if (chat) {
+            const content = newStatus === 'delivered' 
+                ? "🚀 Продавец выполнил заказ. Покупатель, подтвердите получение!" 
+                : "🎉 Сделка успешно завершена!";
+            
+            const systemMsg = await Message.create({
+                chatId: chat.id,
+                senderId: req.user.userId,
+                content: content,
+                type: 'system'
+            });
+            io.to(`chat_${chat.id}`).emit('receive_message', systemMsg);
+            io.to(`chat_${chat.id}`).emit('order_status_updated', order);
+        }
+        res.json(order);
+    } catch (error) {
+        res.status(500).json({ error: "Ошибка сервера" });
     }
 });
 
@@ -255,7 +279,7 @@ app.get('/api/my-sales', authenticateToken, async (req, res) => {
     }
 });
 
-// --- КАТЕГОРИИ ---
+// --- ЧАТЫ И КАТЕГОРИИ ---
 
 app.get('/api/categories', async (req, res) => {
     try {
@@ -266,65 +290,13 @@ app.get('/api/categories', async (req, res) => {
     }
 });
 
-// --- SOCKET.IO (МЕССЕНДЖЕР) ---
-
-// Логика Socket.io
-io.on('connection', (socket) => {
-    console.log('Пользователь подключился к сокетам:', socket.id);
-
-    // 1. Вход в комнату чата
-    // Когда пользователь открывает переписку, он сообщает серверу ID чата
-    socket.on('join_chat', (chatId) => {
-        socket.join(`chat_${chatId}`); // Создаем виртуальную комнату только для этого чата
-        console.log(`Пользователь зашел в комнату: chat_${chatId}`);
-    });
-
-    // 2. Отправка сообщения
-    socket.on('send_message', async (data) => {
-        try {
-            const { chatId, senderId, content } = data;
-
-            // Сохраняем сообщение в базу данных, чтобы оно не пропало
-            const newMessage = await Message.create({
-                chatId,
-                senderId,
-                content
-            });
-
-            // Достаем сообщение еще раз, но уже с данными отправителя (для красоты на фронтенде)
-            const messageWithSender = await Message.findByPk(newMessage.id, {
-                include: { model: User, as: 'sender', attributes: ['username'] }
-            });
-
-            // Рассылаем сообщение ВСЕМ, кто сейчас находится в этой комнате
-            io.to(`chat_${chatId}`).emit('receive_message', messageWithSender);
-
-        } catch (error) {
-            console.error('Ошибка при отправке сообщения:', error);
-        }
-    });
-
-    socket.on('disconnect', () => {
-        console.log('Пользователь отключился');
-    });
-});
-
 app.post('/api/chats', authenticateToken, async (req, res) => {
     try {
         const { serviceId } = req.body;
         const service = await Service.findByPk(serviceId);
-        if (!service) return res.status(404).json({ error: "Услуга не найдена" });
-
-        // findOrCreate возвращает МАССИВ [чат, создано_ли]
-        const [chat, created] = await Chat.findOrCreate({
-            where: {
-                serviceId: serviceId,
-                buyerId: req.user.userId,
-                sellerId: service.userId 
-            }
+        const [chat] = await Chat.findOrCreate({
+            where: { serviceId: serviceId, buyerId: req.user.userId, sellerId: service.userId }
         });
-
-        // ОТПРАВЛЯЕМ ТОЛЬКО ОБЪЕКТ ЧАТА
         res.json(chat); 
     } catch (error) {
         res.status(500).json({ error: "Ошибка сервера" });
@@ -333,44 +305,28 @@ app.post('/api/chats', authenticateToken, async (req, res) => {
 
 app.get('/api/chats', authenticateToken, async (req, res) => {
     try {
-        // 1. Ищем ВСЕ чаты, где текущий пользователь либо покупатель, либо продавец
         const chats = await Chat.findAll({
-            where: {
-                [Op.or]: [
-                    { buyerId: req.user.userId },
-                    { sellerId: req.user.userId }
-                ]
-            },
-            // 2. Подтягиваем данные, чтобы на фронтенде было имя и название товара
-            include: [
-                { model: Service, attributes: ['title'] },
-                { model: User, as: 'buyer', attributes: ['username'] },
-                { model: User, as: 'seller', attributes: ['username'] }
-            ],
-            order: [['updatedAt', 'DESC']] // Самые свежие переписки будут вверху
+            where: { [Op.or]: [{ buyerId: req.user.userId }, { sellerId: req.user.userId }] },
+            include: [{ model: Service }, { model: User, as: 'buyer' }, { model: User, as: 'seller' }]
         });
-
-        // 3. Отправляем массив чатов
         res.json(chats);
-
     } catch (e) {
-        console.error(e);
-        res.status(500).json({ error: "Ошибка при получении списка чатов" });
+        res.status(500).json({ error: "Ошибка" });
     }
 });
 
 app.get('/api/chats/:id', authenticateToken, async (req, res) => {
     try {
         const chat = await Chat.findByPk(req.params.id, {
-            include: [
-                { model: Service },
-                { model: User, as: 'seller', attributes: ['username'] },
-                { model: User, as: 'buyer', attributes: ['username'] }
-            ]
+            include: [{ model: Service }, { model: User, as: 'seller' }, { model: User, as: 'buyer' }]
         });
-        res.json(chat);
+        const order = await Order.findOne({
+            where: { serviceId: chat.serviceId, buyerId: chat.buyerId },
+            order: [['createdAt', 'DESC']]
+        });
+        res.json({ chat, order });
     } catch (e) {
-        res.status(500).json({ error: "Ошибка сервера" });
+        res.status(500).json({ error: "Ошибка" });
     }
 });
 
@@ -378,19 +334,36 @@ app.get('/api/chats/:chatId/messages', authenticateToken, async (req, res) => {
     try {
         const messages = await Message.findAll({
             where: { chatId: req.params.chatId },
-            // Добавим сортировку по времени создания (от старых к новым)
             order: [['createdAt', 'ASC']],
-            // Можно подтянуть имя отправителя, чтобы фронтенду было легче
             include: { model: User, as: 'sender', attributes: ['username'] }
         });
         res.json(messages);
     } catch (e) {
-        console.error(e);
-        res.status(500).json({ error: "Ошибка при получении сообщений" });
+        res.status(500).json({ error: "Ошибка" });
     }
 });
 
-// --- ЗАПУСК СЕРВЕРА ---
+// --- SOCKET.IO ---
+io.on('connection', (socket) => {
+    socket.on('join_chat', (chatId) => {
+        socket.join(`chat_${chatId}`);
+    });
+
+    socket.on('send_message', async (data) => {
+        try {
+            const { chatId, senderId, content } = data;
+            const newMessage = await Message.create({ chatId, senderId, content });
+            const msgWithSender = await Message.findByPk(newMessage.id, {
+                include: { model: User, as: 'sender', attributes: ['username'] }
+            });
+            io.to(`chat_${chatId}`).emit('receive_message', msgWithSender);
+        } catch (error) {
+            console.error(error);
+        }
+    });
+});
+
+// --- ЗАПУСК ---
 async function start() {
     try {
         await sequelize.authenticate();

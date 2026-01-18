@@ -4,6 +4,7 @@ import axios from 'axios'
 import { useAuthStore } from '../stores/auth'
 import { useServiceActions } from '../composables/useServiceActions'
 import { useRouter } from 'vue-router'
+import { io } from 'socket.io-client'
 
 const auth = useAuthStore()
 const services = ref([])
@@ -61,7 +62,20 @@ const buyService = async (serviceId) => {
   }
 }
 
-onMounted(fetchData)
+onMounted(async () => {
+  await fetchData() // Твоя старая функция загрузки
+
+  // Подключаемся к сокетам
+  const socket = io('http://localhost:3000')
+
+  // Слушаем событие создания новой услуги
+  socket.on('new_service_created', (newService) => {
+    console.log('Пришла новая услуга через сокеты!', newService)
+
+    // unshift добавляет элемент в НАЧАЛО массива (сверху списка)
+    services.value.unshift(newService)
+  })
+})
 </script>
 
 <template>
