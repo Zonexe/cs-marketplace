@@ -6,8 +6,9 @@ const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
 const http = require('http');
 const { Server } = require('socket.io');
+const { Op } = require('sequelize');
 
-// ИМПОРТ МОДЕЛЕЙ (Именно из associations, чтобы работали связи!)
+
 const { User, Service, Order, Category, Chat, Message } = require('./models/associations');
 
 const SECRET_KEY = process.env.JWT_SECRET;
@@ -247,11 +248,113 @@ app.get('/api/categories', async (req, res) => {
 
 // --- SOCKET.IO (МЕССЕНДЖЕР) ---
 
+// Логика Socket.io
 io.on('connection', (socket) => {
-    console.log('Новое подключение к сокету:', socket.id);
+    console.log('Пользователь подключился к сокетам:', socket.id);
+
+    // 1. Вход в комнату чата
+    // Когда пользователь открывает переписку, он сообщает серверу ID чата
+    socket.on('join_chat', (chatId) => {
+        socket.join(`chat_${chatId}`); // Создаем виртуальную комнату только для этого чата
+        console.log(`Пользователь зашел в комнату: chat_${chatId}`);
+    });
+
+    // 2. Отправка сообщения
+    socket.on('send_message', async (data) => {
+        try {
+            const { chatId, senderId, content } = data;
+
+            // Сохраняем сообщение в базу данных, чтобы оно не пропало
+            const newMessage = await Message.create({
+                chatId,
+                senderId,
+                content
+            });
+
+            // Достаем сообщение еще раз, но уже с данными отправителя (для красоты на фронтенде)
+            const messageWithSender = await Message.findByPk(newMessage.id, {
+                include: { model: User, as: 'sender', attributes: ['username'] }
+            });
+
+            // Рассылаем сообщение ВСЕМ, кто сейчас находится в этой комнате
+            io.to(`chat_${chatId}`).emit('receive_message', messageWithSender);
+
+        } catch (error) {
+            console.error('Ошибка при отправке сообщения:', error);
+        }
+    });
+
     socket.on('disconnect', () => {
         console.log('Пользователь отключился');
     });
+});
+
+app.post('/api/chats', authenticateToken, async (req, res) => {
+    try{
+        const {serviceId} = req.body
+        const service = await Service.findByPk(serviceId);
+
+        if (!service) return res.status(404).json({ error: "Услуга не найдена" });
+        
+        const [chat, created] = await Chat.findOrCreate({
+            where: {
+                serviceId: serviceId,
+                buyerId: req.user.userId,
+                sellerId: service.userId 
+            }
+        });
+
+        res.json(chat);
+
+    } catch (e) {
+        console.error(e);
+        res.status(500).json({error:"Ошибка при создании чата"})
+    }
+
+    });
+
+app.get('/api/chats', authenticateToken, async (req, res) => {
+    try {
+        // 1. Ищем ВСЕ чаты, где текущий пользователь либо покупатель, либо продавец
+        const chats = await Chat.findAll({
+            where: {
+                [Op.or]: [
+                    { buyerId: req.user.userId },
+                    { sellerId: req.user.userId }
+                ]
+            },
+            // 2. Подтягиваем данные, чтобы на фронтенде было имя и название товара
+            include: [
+                { model: Service, attributes: ['title'] },
+                { model: User, as: 'buyer', attributes: ['username'] },
+                { model: User, as: 'seller', attributes: ['username'] }
+            ],
+            order: [['updatedAt', 'DESC']] // Самые свежие переписки будут вверху
+        });
+
+        // 3. Отправляем массив чатов
+        res.json(chats);
+
+    } catch (e) {
+        console.error(e);
+        res.status(500).json({ error: "Ошибка при получении списка чатов" });
+    }
+});
+
+app.get('/api/chats/:chatId/messages', authenticateToken, async (req, res) => {
+    try {
+        const messages = await Message.findAll({
+            where: { chatId: req.params.chatId },
+            // Добавим сортировку по времени создания (от старых к новым)
+            order: [['createdAt', 'ASC']],
+            // Можно подтянуть имя отправителя, чтобы фронтенду было легче
+            include: { model: User, as: 'sender', attributes: ['username'] }
+        });
+        res.json(messages);
+    } catch (e) {
+        console.error(e);
+        res.status(500).json({ error: "Ошибка при получении сообщений" });
+    }
 });
 
 // --- ЗАПУСК СЕРВЕРА ---
