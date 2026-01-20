@@ -87,13 +87,37 @@ app.post('/api/login', async (req, res) => {
 
 app.get('/api/auth/profile', authenticateToken, async (req, res) => {
     try {
-        const user = await User.findByPk(req.user.userId, {
+        const userId = req.user.userId;
+
+        // 1. Считаем ПОТРАЧЕНО (Остается как было)
+        const spent = await Order.sum('totalPrice', { 
+            where: { buyerId: userId } 
+        }) || 0;
+
+        // 2. Считаем ЗАРАБОТАНО (Исправлено!)
+        const earned = await Order.sum('totalPrice', {
+            include: [{
+                model: Service,
+                where: { userId: userId },
+                attributes: [] // <--- ВАЖНО: говорим не доставать колонки Service
+            }],
+            where: { status: 'completed' }
+        }) || 0;
+
+        // 3. Получаем самого пользователя
+        const user = await User.findByPk(userId, {
             attributes: ['id', 'username', 'email', 'createdAt'],
-            include: Service 
+            include: Service
         });
-        res.json(user);
+
+        res.json({
+            user,
+            stats: { spent, earned }
+        });
+
     } catch (error) {
-        res.status(500).json({ error: "Ошибка сервера" });
+        console.error("Ошибка статистики:", error);
+        res.status(500).json({ error: "Ошибка при получении профиля" });
     }
 });
 
