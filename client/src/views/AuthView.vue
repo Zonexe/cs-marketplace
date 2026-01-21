@@ -39,7 +39,7 @@ const handleAuth = async () => {
     error.value = ''
     if (isNewUser.value) {
       // РЕГИСТРАЦИЯ
-      await axios.post('http://localhost:3000/api/users', {
+      await axios.post('http://localhost:3000/api/auth/register', {
         username: username.value,
         email: email.value,
         password: password.value,
@@ -47,7 +47,7 @@ const handleAuth = async () => {
     }
 
     // ПОСЛЕ регистрации (или если юзер был) — ЛОГИН
-    const response = await axios.post('http://localhost:3000/api/login', {
+    const response = await axios.post('http://localhost:3000/api/auth/login', {
       email: email.value,
       password: password.value,
     })

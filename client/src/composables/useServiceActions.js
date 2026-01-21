@@ -17,7 +17,7 @@ export function useServiceActions() {
     }
 
     try {
-      await axios.patch(`http://localhost:3000/api/services/${service.id}`, 
+      await axios.patch(`http://localhost:3000/api/services/my${service.id}`, 
         { price: priceValue },
         { headers: { Authorization: `Bearer ${auth.token}` } }
       )

@@ -9,7 +9,7 @@ const loading = ref(true)
 
 const fetchPurchases = async () => {
   try {
-    const response = await axios.get('http://localhost:3000/api/my-purchases', {
+    const response = await axios.get('http://localhost:3000/api/orders/my-purchases', {
       headers: { Authorization: `Bearer ${auth.token}` },
     })
     purchases.value = response.data

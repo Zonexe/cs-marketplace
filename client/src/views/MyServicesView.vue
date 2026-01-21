@@ -12,7 +12,7 @@ const { editPrice, deleteService } = useServiceActions()
 
 const fetchMyServices = async () => {
   try {
-    const response = await axios.get('http://localhost:3000/api/my-services', {
+    const response = await axios.get('http://localhost:3000/api/services/my', {
       headers: {
         Authorization: `Bearer ${auth.token}`,
       },

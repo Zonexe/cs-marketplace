@@ -10,7 +10,7 @@ const loading = ref(true)
 const fetchSales = async () => {
   try {
     // Убрал лишний пробел перед http
-    const response = await axios.get('http://localhost:3000/api/my-sales', {
+    const response = await axios.get('http://localhost:3000/api/orders/my-sales', {
       headers: { Authorization: `Bearer ${auth.token}` },
     })
     sales.value = response.data
