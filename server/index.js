@@ -44,6 +44,15 @@ app.get('/', (req, res) => res.send('CS-Marketplace API is running...'));
 
 // 4. ЛОГИКА SOCKET.IO (Оставляем тут или выносим в отдельный сервис)
 io.on('connection', (socket) => {
+    console.log('Новое подключение к сокету:', socket.id);
+
+    // 1. Идентификация пользователя (создаем личную комнату)
+    socket.on('identify', (userId) => {
+        const roomName = `user_${userId}`;
+        socket.join(roomName);
+        console.log(`Пользователь ${userId} теперь в личной комнате: ${roomName}`);
+    });
+
     socket.on('join_chat', (chatId) => {
         socket.join(`chat_${chatId}`);
     });
@@ -51,14 +60,38 @@ io.on('connection', (socket) => {
     socket.on('send_message', async (data) => {
         try {
             const { chatId, senderId, content } = data;
+
+            // Сохраняем сообщение
             const newMessage = await Message.create({ chatId, senderId, content });
             const msgWithSender = await Message.findByPk(newMessage.id, {
                 include: { model: User, as: 'sender', attributes: ['username'] }
             });
+
+            // а) Отправляем сообщение в комнату чата (для тех, кто сейчас внутри чата)
             io.to(`chat_${chatId}`).emit('receive_message', msgWithSender);
+
+            // б) ЛОГИКА УВЕДОМЛЕНИЙ: Находим получателя
+            const chat = await Chat.findByPk(chatId);
+            if (chat) {
+                // Если отправитель — покупатель, то получатель — продавец, и наоборот
+                const receiverId = (senderId === chat.buyerId) ? chat.sellerId : chat.buyerId;
+
+                // Отправляем сигнал в ЛИЧНУЮ комнату получателя
+                // Этот сигнал зажжет красную точку в шапке сайта
+                io.to(`user_${receiverId}`).emit('new_notification', {
+                    chatId: chat.id,
+                    senderName: msgWithSender.sender.username,
+                    text: content
+                });
+            }
+
         } catch (error) {
             console.error("Socket error:", error);
         }
+    });
+
+    socket.on('disconnect', () => {
+        console.log('Пользователь отключился');
     });
 });
 
