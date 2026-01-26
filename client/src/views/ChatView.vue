@@ -16,6 +16,11 @@ const socket = ref(null)
 const messagesContainer = ref(null)
 const orderInfo = ref(null)
 
+// Для отзывов
+const rating = ref(5)
+const comment = ref('')
+const hasReview = ref(false)
+
 const scrollToBottom = async () => {
   await nextTick()
   if (messagesContainer.value) {
@@ -23,19 +28,21 @@ const scrollToBottom = async () => {
   }
 }
 
+// Загрузка информации о чате, заказе и наличии отзыва
 const fetchChatInfo = async () => {
   try {
     const res = await axios.get(`http://localhost:3000/api/chats/${chatId}`, {
       headers: { Authorization: `Bearer ${auth.token}` },
     })
-    // Бэкенд теперь возвращает объект { chat, order }
     chatInfo.value = res.data.chat
     orderInfo.value = res.data.order
+    hasReview.value = res.data.hasReview // Получаем статус отзыва из базы
   } catch (error) {
-    console.error('Ошибка при получении инфо о чате:', error)
+    console.error('Ошибка загрузки данных чата:', error)
   }
 }
 
+// Функции изменения статуса
 const updateOrderStatus = async (newStatus) => {
   try {
     const res = await axios.patch(
@@ -43,20 +50,14 @@ const updateOrderStatus = async (newStatus) => {
       { newStatus },
       { headers: { Authorization: `Bearer ${auth.token}` } },
     )
-    orderInfo.value = res.data // Обновляем статус локально
+    orderInfo.value = res.data
   } catch (error) {
     alert(error.response?.data?.error || 'Ошибка')
   }
 }
 
 const confirmPurchase = async () => {
-  if (
-    !confirm(
-      `Оплатить услугу "${chatInfo.value.Service.title}" за ${chatInfo.value.Service.price} руб.?`,
-    )
-  )
-    return
-
+  if (!confirm(`Оплатить услугу "${chatInfo.value.Service?.title}"?`)) return
   try {
     await axios.post(
       'http://localhost:3000/api/orders',
@@ -64,46 +65,32 @@ const confirmPurchase = async () => {
       { headers: { Authorization: `Bearer ${auth.token}` } },
     )
     alert('Оплата прошла успешно!')
-    fetchChatInfo() // Обновляем данные, чтобы появилась кнопка выполнения
+    fetchChatInfo()
   } catch (error) {
     alert(error.response?.data?.error || 'Ошибка при оплате')
   }
 }
 
-onMounted(async () => {
-  // 1. Загружаем инфо
-  await fetchChatInfo()
-
-  // 2. Загружаем сообщения
-  const res = await axios.get(`http://localhost:3000/api/chats/${chatId}/messages`, {
-    headers: { Authorization: `Bearer ${auth.token}` },
-  })
-  messages.value = res.data
-  scrollToBottom()
-
-  // 3. Подключаем сокет
-  socket.value = io('http://localhost:3000')
-  socket.value.emit('join_chat', chatId)
-
-  // --- ВОТ ТУТ МЫ СЛУШАЕМ СОБЫТИЯ ---
-
-  // Слушаем новые сообщения
-  socket.value.on('receive_message', (msg) => {
-    messages.value.push(msg)
-    scrollToBottom()
-  })
-
-  // СЛУШАЕМ ОБНОВЛЕНИЕ СТАТУСА (Добавь это сюда!)
-  socket.value.on('order_status_updated', (updatedOrder) => {
-    console.log('Статус заказа изменился!', updatedOrder.status)
-    orderInfo.value = updatedOrder // Vue сам перерисует кнопки!
-  })
-})
-
-// А при выходе — просто отключаемся
-onUnmounted(() => {
-  if (socket.value) socket.value.disconnect()
-})
+// Отправка отзыва
+const sendReview = async () => {
+  try {
+    await axios.post(
+      'http://localhost:3000/api/reviews',
+      {
+        serviceId: chatInfo.value.serviceId,
+        rating: rating.value,
+        comment: comment.value,
+      },
+      {
+        headers: { Authorization: `Bearer ${auth.token}` },
+      },
+    )
+    hasReview.value = true
+    alert('Спасибо за отзыв!')
+  } catch (error) {
+    alert(error.response?.data?.error || 'Ошибка при отправке отзыва')
+  }
+}
 
 const sendMessage = () => {
   if (!newMessage.value.trim()) return
@@ -115,33 +102,68 @@ const sendMessage = () => {
   newMessage.value = ''
 }
 
+onMounted(async () => {
+  await fetchChatInfo()
+
+  // Загружаем сообщения
+  const res = await axios.get(`http://localhost:3000/api/chats/${chatId}/messages`, {
+    headers: { Authorization: `Bearer ${auth.token}` },
+  })
+  messages.value = res.data
+  scrollToBottom()
+
+  // Настройка сокетов (ОДИН РАЗ)
+  socket.value = io('http://localhost:3000')
+  socket.value.emit('join_chat', chatId)
+
+  socket.value.on('receive_message', (msg) => {
+    messages.value.push(msg)
+    scrollToBottom()
+  })
+
+  socket.value.on('order_status_updated', (updatedOrder) => {
+    orderInfo.value = updatedOrder
+  })
+})
+
+// Отключаемся ОДИН РАЗ при выходе
 onUnmounted(() => {
   if (socket.value) socket.value.disconnect()
 })
 </script>
 
 <template>
-  <div class="chat-page">
+  <div class="chat-page" v-if="chatInfo">
+    <!-- ВЕРХНИЙ БЛОК: Имя собеседника -->
+    <div class="chat-header">
+      <RouterLink to="/chats" class="back-link">← Назад</RouterLink>
+      <div class="interlocutor">
+        Чат с
+        <strong>{{
+          auth.userId == chatInfo.buyerId ? chatInfo.seller?.username : chatInfo.buyer?.username
+        }}</strong>
+      </div>
+    </div>
+
     <!-- БАННЕР СДЕЛКИ -->
-    <div v-if="chatInfo" class="service-banner">
+    <div class="service-banner">
       <div class="service-info">
-        <h2 class="service-title">{{ chatInfo.Service?.title }}</h2>
-        <div v-if="orderInfo" class="status-text">
-          Статус заказа: <strong>{{ orderInfo.status }}</strong>
-        </div>
+        <span class="label">Услуга:</span>
+        <h3 class="service-title">{{ chatInfo.Service?.title }}</h3>
+        <div v-if="orderInfo" class="status-badge-inline">Статус: {{ orderInfo.status }}</div>
       </div>
 
       <div class="banner-actions">
-        <!-- Кнопка 1: ОПЛАТИТЬ (для покупателя) -->
+        <!-- Оплата -->
         <button
           v-if="!orderInfo && auth.userId == chatInfo.buyerId"
           @click="confirmPurchase"
           class="pay-btn"
         >
-          Оплатить {{ chatInfo.Service?.price }} руб.
+          Оплатить {{ chatInfo.Service?.price }} ₽
         </button>
 
-        <!-- Кнопка 2: ВЫПОЛНИЛ (для продавца) -->
+        <!-- Выполнение (Продавец) -->
         <button
           v-if="orderInfo?.status === 'paid' && auth.userId == chatInfo.sellerId"
           @click="updateOrderStatus('delivered')"
@@ -150,14 +172,35 @@ onUnmounted(() => {
           Я выполнил заказ
         </button>
 
-        <!-- Кнопка 3: ПОДТВЕРДИТЬ (для покупателя) -->
+        <!-- Подтверждение (Покупатель) -->
         <button
           v-if="orderInfo?.status === 'delivered' && auth.userId == chatInfo.buyerId"
           @click="updateOrderStatus('completed')"
           class="confirm-btn"
         >
-          Подтвердить выполнение
+          Подтвердить получение
         </button>
+
+        <!-- Форма отзыва -->
+        <div
+          v-if="orderInfo?.status === 'completed' && auth.userId == chatInfo.buyerId && !hasReview"
+          class="review-box"
+        >
+          <h4>Оцените работу:</h4>
+          <div class="stars">
+            <span
+              v-for="n in 5"
+              :key="n"
+              :class="['star', { active: n <= rating }]"
+              @click="rating = n"
+              >★</span
+            >
+          </div>
+          <textarea v-model="comment" placeholder="Напишите отзыв..."></textarea>
+          <button @click="sendReview" class="send-review-btn">Отправить отзыв</button>
+        </div>
+
+        <div v-else-if="hasReview" class="review-done">✅ Вы оставили отзыв</div>
       </div>
     </div>
 
@@ -165,12 +208,7 @@ onUnmounted(() => {
     <div class="chat-window">
       <div class="messages" ref="messagesContainer">
         <div v-for="msg in messages" :key="msg.id" class="message-wrapper">
-          <!-- Системное сообщение -->
-          <div v-if="msg.type === 'system'" class="system-message">
-            {{ msg.content }}
-          </div>
-
-          <!-- Обычное сообщение -->
+          <div v-if="msg.type === 'system'" class="system-message">{{ msg.content }}</div>
           <div v-else :class="['message', msg.senderId == auth.userId ? 'my' : 'others']">
             <span class="sender-name">{{
               msg.sender?.username || (msg.senderId == auth.userId ? 'Вы' : 'Собеседник')
@@ -181,71 +219,152 @@ onUnmounted(() => {
       </div>
 
       <div class="input-area">
-        <input
-          v-model="newMessage"
-          @keyup.enter="sendMessage"
-          placeholder="Напишите сообщение..."
-        />
+        <input v-model="newMessage" @keyup.enter="sendMessage" placeholder="Введите сообщение..." />
         <button @click="sendMessage" class="send-btn">Отправить</button>
       </div>
     </div>
   </div>
+  <div v-else class="loading">Загрузка чата...</div>
 </template>
 
 <style scoped>
 .chat-page {
   max-width: 800px;
   margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
 }
 
-/* СТИЛИ БАННЕРА */
+/* Заголовок чата */
+.chat-header {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 10px;
+  background: white;
+  border-radius: 12px;
+  border: 1px solid #ddd;
+}
+.back-link {
+  text-decoration: none;
+  color: #3498db;
+  font-weight: bold;
+}
+.interlocutor {
+  font-size: 1.1rem;
+}
+
+/* Баннер */
 .service-banner {
   display: flex;
   justify-content: space-between;
-  align-items: center;
+  align-items: flex-start;
   background: white;
-  padding: 15px 25px;
+  padding: 20px;
   border-radius: 12px;
-  margin-bottom: 20px;
   border: 1px solid #ddd;
   box-shadow: 0 4px 6px rgba(0, 0, 0, 0.05);
 }
-.status-text {
-  font-size: 0.9rem;
-  color: #666;
+.service-title {
+  margin: 5px 0;
+  font-size: 1.1rem;
 }
-.status-text strong {
-  color: #3498db;
+.label {
+  font-size: 0.8rem;
+  color: #888;
   text-transform: uppercase;
 }
+.status-badge-inline {
+  font-size: 0.8rem;
+  color: #3498db;
+  font-weight: bold;
+  text-transform: uppercase;
+  margin-top: 5px;
+}
 
-/* КНОПКИ СТАТУСА */
+/* Кнопки */
 .pay-btn {
   background: #27ae60;
   color: white;
+  border: none;
+  padding: 10px 20px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-weight: bold;
 }
 .work-btn {
   background: #f1c40f;
   color: #2c3e50;
+  border: none;
+  padding: 10px 20px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-weight: bold;
 }
 .confirm-btn {
   background: #3498db;
   color: white;
-}
-
-.pay-btn,
-.work-btn,
-.confirm-btn {
   border: none;
   padding: 10px 20px;
   border-radius: 8px;
-  font-weight: bold;
   cursor: pointer;
+  font-weight: bold;
 }
 
-/* ЧАТ */
+/* Блок отзыва */
+.review-box {
+  background: #f8f9fa;
+  padding: 15px;
+  border-radius: 10px;
+  border: 1px solid #eee;
+  margin-top: 10px;
+  width: 250px;
+}
+.review-box h4 {
+  margin: 0 0 10px 0;
+  font-size: 0.9rem;
+}
+.stars {
+  font-size: 1.5rem;
+  color: #ccc;
+  cursor: pointer;
+  margin-bottom: 10px;
+}
+.star.active {
+  color: #f1c40f;
+}
+textarea {
+  width: 100%;
+  height: 60px;
+  padding: 8px;
+  border-radius: 6px;
+  border: 1px solid #ddd;
+  margin-bottom: 10px;
+  resize: none;
+  font-family: inherit;
+  font-size: 0.8rem;
+  box-sizing: border-box;
+}
+.send-review-btn {
+  width: 100%;
+  padding: 8px;
+  background: #3498db;
+  color: white;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.review-done {
+  color: #27ae60;
+  font-weight: bold;
+  font-size: 0.9rem;
+  margin-top: 10px;
+}
+
+/* Окно сообщений */
 .chat-window {
-  height: 60vh;
+  height: 50vh;
   display: flex;
   flex-direction: column;
   background: white;
@@ -266,7 +385,6 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
 }
-
 .system-message {
   align-self: center;
   background: #f1f2f6;
@@ -278,7 +396,6 @@ onUnmounted(() => {
   margin: 10px 0;
   border: 1px solid #dfe4ea;
 }
-
 .message {
   max-width: 75%;
   padding: 10px 15px;
@@ -300,7 +417,6 @@ onUnmounted(() => {
   margin-bottom: 4px;
   display: block;
 }
-
 .input-area {
   padding: 20px;
   background: white;

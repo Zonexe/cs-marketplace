@@ -5,8 +5,9 @@ const http = require('http');
 const { Server } = require('socket.io');
 const sequelize = require('./db'); 
 
+
 // Импорт моделей для сидинга (наполнения базы)
-const { Category, Message, User, Chat } = require('./models/associations');
+const { User, Service, Order, Category, Chat, Message, Review } = require('./models/associations');
 
 const app = express();
 const server = http.createServer(app);
@@ -24,7 +25,8 @@ app.use((req, res, next) => {
 });
 
 app.use(cors()); 
-app.use(express.json()); 
+app.use(express.json());
+
 
 // 3. ПОДКЛЮЧЕНИЕ РОУТОВ (Карта твоего сайта)
 const authRoutes = require('./routes/userRoutes');
@@ -32,12 +34,14 @@ const serviceRoutes = require('./routes/serviceRoutes');
 const orderRoutes = require('./routes/orderRoutes');
 const categoryRoutes = require('./routes/categoryRoutes');
 const chatRoutes = require('./routes/chatRoutes');
+const reviewRoutes = require('./routes/reviewRoutes');
 
 app.use('/api/auth', authRoutes);
 app.use('/api/services', serviceRoutes);
 app.use('/api/orders', orderRoutes);
 app.use('/api/categories', categoryRoutes);
 app.use('/api/chats', chatRoutes);
+app.use('/api/reviews', reviewRoutes);
 
 // Главная заглушка
 app.get('/', (req, res) => res.send('CS-Marketplace API is running...'));
@@ -57,36 +61,45 @@ io.on('connection', (socket) => {
         socket.join(`chat_${chatId}`);
     });
 
-    socket.on('send_message', async (data) => {
+socket.on('send_message', async (data) => {
         try {
             const { chatId, senderId, content } = data;
 
-            // Сохраняем сообщение
+            // 1. Сохраняем сообщение в базу
             const newMessage = await Message.create({ chatId, senderId, content });
+            
+            // Достаем сообщение с данными отправителя для красивого вывода
             const msgWithSender = await Message.findByPk(newMessage.id, {
                 include: { model: User, as: 'sender', attributes: ['username'] }
             });
 
-            // а) Отправляем сообщение в комнату чата (для тех, кто сейчас внутри чата)
+            // 2. Рассылаем всем ВНУТРИ чата (чтобы сообщение появилось в окне)
             io.to(`chat_${chatId}`).emit('receive_message', msgWithSender);
 
-            // б) ЛОГИКА УВЕДОМЛЕНИЙ: Находим получателя
+            // 3. ЛОГИКА УВЕДОМЛЕНИЙ (КРАСНАЯ ТОЧКА)
+            // Находим данные чата, чтобы понять, кто второй участник
             const chat = await Chat.findByPk(chatId);
+            
             if (chat) {
-                // Если отправитель — покупатель, то получатель — продавец, и наоборот
-                const receiverId = (senderId === chat.buyerId) ? chat.sellerId : chat.buyerId;
+                // Определяем получателя:
+                // Если отправил покупатель — получает продавец.
+                // Если отправил продавец — получает покупатель.
+                // Используем Number(), так как из сокетов ID иногда прилетает строкой.
+                const receiverId = Number(senderId) === Number(chat.buyerId) 
+                    ? chat.sellerId 
+                    : chat.buyerId;
 
-                // Отправляем сигнал в ЛИЧНУЮ комнату получателя
-                // Этот сигнал зажжет красную точку в шапке сайта
+                console.log(`Отправитель: ${senderId}, Получатель уведомления: ${receiverId}`);
+
+                // Отправляем сигнал в личную комнату получателя
                 io.to(`user_${receiverId}`).emit('new_notification', {
                     chatId: chat.id,
                     senderName: msgWithSender.sender.username,
                     text: content
                 });
             }
-
         } catch (error) {
-            console.error("Socket error:", error);
+            console.error("Ошибка сокетов при отправке:", error);
         }
     });
 

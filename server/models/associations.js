@@ -4,6 +4,7 @@ const Order = require('./Order');
 const Category = require('./Category');
 const Chat = require('./Chat');
 const Message = require('./Message');
+const Review = require('./Review');
 
 // 1. СВЯЗЬ: УСЛУГА <-> ПРОДАВЕЦ (userId)
 // (Это то, что ты случайно удалил)
@@ -39,4 +40,17 @@ Message.belongsTo(Chat, { foreignKey: 'chatId' });
 User.hasMany(Message, { foreignKey: 'senderId' });
 Message.belongsTo(User, { foreignKey: 'senderId', as: 'sender' });
 
-module.exports = { User, Service, Order, Category, Chat, Message };
+// Услуга имеет много отзывов
+Service.hasMany(Review, { foreignKey: 'serviceId' });
+Review.belongsTo(Service, { foreignKey: 'serviceId' });
+
+// Покупатель пишет отзывы (автор)
+User.hasMany(Review, { foreignKey: 'buyerId', as: 'authoredReviews' });
+Review.belongsTo(User, { foreignKey: 'buyerId', as: 'author' });
+
+// Продавец получает отзывы
+User.hasMany(Review, { foreignKey: 'sellerId', as: 'receivedReviews' });
+Review.belongsTo(User, { foreignKey: 'sellerId', as: 'seller' });
+
+// Добавь Review в module.exports в самом низу!
+module.exports = { User, Service, Order, Category, Chat, Message, Review };
