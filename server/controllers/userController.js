@@ -1,7 +1,8 @@
-const { User, Service, Order } = require('../models/associations');
+const { User, Service, Order, Review } = require('../models/associations');
 const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
 const { Op } = require('sequelize');
+const sequelize = require('../db');
 
 const SECRET_KEY = process.env.JWT_SECRET;
 
@@ -82,18 +83,39 @@ exports.login = async (req, res) => {
 exports.getProfile = async (req, res) => {
     try {
         const userId = req.user.userId;
+
+        // 1. Считаем траты и доходы (уже было)
         const spent = await Order.sum('totalPrice', { where: { buyerId: userId } }) || 0;
         const earned = await Order.sum('totalPrice', {
             include: [{ model: Service, where: { userId: userId }, attributes: [] }],
             where: { status: 'completed' }
         }) || 0;
 
+        
+        const ratingData = await Review.findOne({
+            where: { sellerId: userId },
+            attributes: [
+                [sequelize.fn('AVG', sequelize.col('rating')), 'averageRating'],
+                [sequelize.fn('COUNT', sequelize.col('id')), 'reviewsCount']
+            ],
+            raw: true
+        });
+
         const user = await User.findByPk(userId, {
-            attributes: ['id', 'username', 'email', 'createdAt'],
+            attributes: ['id', 'username', 'email', 'createdAt','balance'],
             include: Service
         });
 
-        res.json({ user, stats: { spent, earned } });
+        res.json({ 
+            user, 
+            stats: { 
+                spent, 
+                earned,
+
+                rating: parseFloat(ratingData.averageRating || 0).toFixed(1),
+                reviewsCount: parseInt(ratingData.reviewsCount || 0)
+            } 
+        });
     } catch (error) {
         console.error(error);
         res.status(500).json({ error: "Ошибка сервера" });

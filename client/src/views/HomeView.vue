@@ -113,7 +113,14 @@ onMounted(async () => {
           <p>
             Цена: <strong>{{ item.price }} руб.</strong>
           </p>
-          <p class="seller">Продавец: {{ item.User?.username || 'Неизвестен' }}</p>
+          <p class="seller">
+            Продавец: <strong>{{ item.User?.username }}</strong>
+            <!-- Показываем рейтинг, только если был хотя бы один отзыв -->
+            <span v-if="item.User?.reviewsCount > 0" class="rating-badge">
+              ⭐ {{ item.User.rating }} ({{ item.User.reviewsCount }})
+            </span>
+            <span v-else class="new-seller">Новый продавец</span>
+          </p>
         </div>
 
         <div class="actions">
@@ -170,8 +177,19 @@ onMounted(async () => {
   border-color: #42b983;
   box-shadow: 0 4px 10px rgba(66, 185, 131, 0.3);
 }
+.rating-badge {
+  color: #f1c40f;
+  font-weight: bold;
+  margin-left: 8px;
+  font-size: 0.85rem;
+}
+.new-seller {
+  font-size: 0.75rem;
+  color: #95a5a6;
+  margin-left: 8px;
+  font-style: italic;
+}
 
-/* Стили карточек */
 .list {
   display: flex;
   flex-direction: column;
