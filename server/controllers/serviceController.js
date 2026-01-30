@@ -1,23 +1,52 @@
-const { Service, User, Category } = require('../models/associations');
+const { Service, User, Category, sequelize } = require('../models/associations');
+const { Op } = require('sequelize'); // Нам понадобится оператор Op для поиска
 
 // 1. Получить все услуги (для главной страницы)
 exports.getAllServices = async (req, res) => {
     try {
-        const { categoryId } = req.query;
-        const where = categoryId ? { categoryId } : {};
-        const services = await Service.findAll({
-            where,
+        const { categoryId, search, sort, page = 1 } = req.query;
+        
+        // 1. Настройка пагинации
+        const limit = 10; // Сколько товаров на одной странице
+        const offset = (page - 1) * limit; // Сколько товаров пропустить
+
+        const whereCondition = {};
+        if (categoryId) whereCondition.categoryId = categoryId;
+
+        // 2. Умный поиск (использует созданный GIN индекс)
+        if (search) {
+            whereCondition.title = { [Op.iLike]: `%${search}%` };
+        }
+
+        // 3. Сортировка
+        let orderRule = [['createdAt', 'DESC']];
+        if (sort === 'price_asc') orderRule = [['price', 'ASC']];
+        if (sort === 'price_desc') orderRule = [['price', 'DESC']];
+        if (sort === 'rating') orderRule = [[{ model: User }, 'rating', 'DESC']];
+
+        // 4. Запрос findAndCountAll возвращает и данные (rows), и общее число (count)
+        const { count, rows } = await Service.findAndCountAll({
+            where: whereCondition,
+            limit: limit,
+            offset: offset,
             include: [
-                // Подтягиваем имя продавца и его актуальный рейтинг
                 { model: User, attributes: ['username', 'rating', 'reviewsCount'] },
                 { model: Category, attributes: ['name'] }
             ],
-            order: [['createdAt', 'DESC']]
+            order: orderRule,
+            distinct: true // Нужно для корректного подсчета при использовании include
         });
-        res.json(services);
+
+        // Отдаем данные и мета-информацию о страницах
+        res.json({
+            services: rows,
+            totalCount: count,
+            totalPages: Math.ceil(count / limit),
+            currentPage: parseInt(page)
+        });
     } catch (e) {
         console.error(e);
-        res.status(500).json({ error: "Ошибка БД при получении услуг" });
+        res.status(500).json({ error: "Ошибка БД" });
     }
 };
 
